@@ -1,10 +1,19 @@
-# Aggiungere una lingua
+# Adding a language
 
-I file JSON di questa cartella sono la fonte comune per interfaccia, messaggi Rust, tray e avviso KDE. Anche italiano e inglese usano questo formato. A ogni compilazione Cargo e CMake trovano automaticamente i cataloghi. Non ci sono elenchi di lingue da aggiornare a mano.
+The JSON files in this directory supply the desktop interface, Rust messages, tray and KDE indicator. English and Italian use the same format as the other languages. Cargo and CMake discover the catalogs at build time.
 
-1. Crea un file `xx.json` sul modello di `en.json`. Il nome è il codice di lingua di due lettere minuscole.
-2. In `name` scrivi il nome nativo. In `flag` indica il codice della bandiera presente in `ui/flags/xx.svg`. Puoi riutilizzare una bandiera o aggiungere un SVG autonomo. In `aliases` inserisci eventuali codici alternativi, senza duplicare altre lingue. Le varianti regionali vengono già ridotte al codice di base.
-3. Traduci tutti i valori di `messages`. Conserva gli identificatori, i segnaposto tra graffe, gli spazi terminali richiesti e i nomi dei profili hardware. Usa testo semplice, senza HTML. I testi di interfaccia sono reperiti per identificatore dalla funzione `t`. Solo per un nuovo messaggio nativo Rust aggiungi anche l’identificatore in `src/i18n/messages.rs`.
-4. Esegui `node --test tests/controls.test.cjs` dalla cartella linux e poi `./install.sh --build`. La prova grafica facoltativa `node tests/browser.cjs` usa Playwright e prova automaticamente ogni catalogo.
+1. Use `en.json` as the template for `xx.json`, where `xx` is the lowercase two-letter language code.
+2. Set `name` to the language's native name. Set `flag` to the code of an existing SVG in `ui/flags/` or add a standalone SVG. Use `aliases` for alternate codes, avoiding collisions with other languages. Regional variants already fall back to their base code.
+3. Translate every value under `messages`. Preserve message IDs, placeholders in braces, required trailing spaces and hardware profile names. Use plain text without HTML. The UI looks up messages through `t`. Only new native Rust messages also need an entry in `src/i18n/messages.rs`.
+4. From the repository root, run the focused check and then the full build.
 
-La selezione automatica consulta, in ordine, LC_ALL, LANGUAGE, LC_MESSAGES e LANG. Usa la prima variabile non vuota. Negli elenchi separati da due punti viene scelta la prima lingua disponibile. C, POSIX e le preferenze prive di corrispondenza usano l’inglese. Il valore persistente `system` conserva la selezione automatica. I codici `no` e `nn` sono associati all’unica traduzione norvegese, bokmål.
+```sh
+node --test tests/controls.test.cjs
+./install.sh --build
+```
+
+The optional `node tests/browser.cjs` check uses Playwright to exercise all available catalogs.
+
+## Language selection
+
+With `system` selected, the app reads the first nonempty variable among `LC_ALL`, `LANGUAGE`, `LC_MESSAGES` and `LANG`, in that order. In a colon-separated list it picks the first available language. The C and POSIX locales and unrecognized preferences fall back to English. The `no` and `nn` aliases select the available Norwegian translation, Bokmål.

@@ -30,7 +30,7 @@ archive() {
 sources=$(python3 -IB packaging/layout.py module-files)
 mapfile -t driver_sources <<< "$sources"
 archive "$work/$name-source.tar.gz" --transform "s,^,$name/," \
-    LICENSE LICENSES/*.txt THIRD_PARTY.txt GUIDE.it.md docs/images/*.png .github/workflows/release.yml \
+    LICENSE LICENSES/*.txt THIRD_PARTY.txt GUIDE.md CONTRIBUTING.md docs/images/*.png .github/workflows/release.yml \
     locales/*.json locales/README.md ui/flags/*.svg Cargo.toml Cargo.lock build.rs tauri.conf.json README.md CHANGELOG.md INSTALL.md NOTICE .gitignore install.sh \
     xmg*.desktop xmg-control-center.svg 70-*.rules assets/icon.png ui/index.html ui/neo-15-e20.png ui/*.{css,js} ui/fonts/*.{ttf,txt} tests/*.{js,cjs,json} benchmarks/*.{md,py,cpp} \
     src/*.{rs,py} src/{app,i18n}/*.rs driver/*.{md,py,policy,c} \
@@ -38,7 +38,7 @@ archive "$work/$name-source.tar.gz" --transform "s,^,$name/," \
     osd/*.{md,cpp,hpp,desktop,rs} osd/CMakeLists.txt packaging/*.{sh,py,conf,in,service}
 hash=$(sha256sum "$work/$name-source.tar.gz" | cut -d' ' -f1)
 sed "s/@VERSION@/$ver/g;s/@SHA256@/$hash/g" packaging/PKGBUILD.in > "$work/PKGBUILD"
-cp LICENSE THIRD_PARTY.txt GUIDE.it.md NOTICE INSTALL.md README.md CHANGELOG.md "$work/$arch/"
+cp LICENSE THIRD_PARTY.txt GUIDE.md NOTICE INSTALL.md README.md CHANGELOG.md "$work/$arch/"
 cp --parents LICENSES/*.txt docs/images/*.png ui/fonts/OFL-*.txt driver/README.md osd/README.md "$work/$arch/"
 sed "s/@PACKAGE_RELEASE@/$release/g" install.sh > "$work/$arch/install.sh"
 chmod 755 "$work/$arch/install.sh"

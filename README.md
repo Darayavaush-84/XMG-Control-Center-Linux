@@ -1,60 +1,39 @@
 # XMG Control Center for Linux
 
-Press the profile button on your **XMG NEO 15 (E20)** while a game is running. Plasma shows the mode the laptop actually switched to. The tray follows along, and Linux can change its power profile with it.
+[![Latest release](https://img.shields.io/github/v/release/Darayavaush-84/XMG-Control-Center-Linux)](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/latest)
+[![Release asset downloads](https://img.shields.io/github/downloads/Darayavaush-84/XMG-Control-Center-Linux/total)](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases)
+[![App license](https://img.shields.io/badge/app-GPLv3-blue)](LICENSE)
+[![Kernel module license](https://img.shields.io/badge/driver-GPLv2-blue)](LICENSES/GPL-2.0-only.txt)
 
-[Download the latest release](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/latest) · [Check compatibility and install](INSTALL.md) · [Release notes](CHANGELOG.md) · [Guida in italiano](GUIDE.it.md)
+Press the profile button on your **XMG NEO 15 (E20)** during a game. Plasma shows the mode the laptop actually switched to. The tray follows along, and Linux can change its power profile with it.
 
-![XMG Control Center on Linux showing Enthusiast mode, CPU and GPU temperatures, fan speeds and keyboard lighting](docs/images/overview.png)
+This open-source desktop app brings hardware profiles, cooling, lighting and power settings together on Linux. It includes an optional experimental kernel driver for the E20.
 
-*The English interface with example readings. The benchmark results below come from the physical laptop.*
+**[Download](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/latest)** · <a href="#tested-hardware">Compatibility</a> · <a href="#installation">Install</a> · <a href="#updating">Update</a> · <a href="#uninstallation">Uninstall</a> · <a href="#screenshots">Screenshots</a> · <a href="#faq">FAQ</a> · [User guide](GUIDE.md)
 
-## One button, two sets of power settings
+![Overview in English with the Enthusiast profile, CPU and GPU temperatures, fan speeds and keyboard lighting](docs/images/overview.png)
 
-The three modes you know from the Windows Control Center live in the laptop. On Linux you can select them from the app or the tray, or keep using the button next to the power switch. A separate KDE indicator reads the controller and shows the new mode for two seconds, even after you quit the app.
+*Screenshots use example readings. The benchmark results below come from the physical laptop.*
 
-Enable **Sync with XMG** to have Linux follow the next hardware change. The two Balanced entries below are intentional. Enthusiast raises the laptop's power limits while keeping the desktop on its balanced policy.
+## Key features
 
-| XMG mode | CPU limits on the test unit (PL1 / PL2) | Linux profile with sync enabled |
-| :--- | :--- | :--- |
-| Balanced | 35 / 60 W | Balanced |
-| Enthusiast | 55 / 80 W | Balanced |
-| Overboost | 120 / 120 W | Performance |
-
-These are limits on AC power. Live CPU package power is shown separately.
-
-| Performance | Power management |
-| :---: | :---: |
-| ![XMG profiles and automatic switching](docs/images/performance.png) | ![Linux power profiles and XMG sync](docs/images/energy.png) |
-
-## Why a busy GPU selects Enthusiast
-
-A game can keep the GPU busy while most CPU cores sit idle. With automatic switching enabled, six seconds of sustained graphics demand can take the laptop from Balanced to Enthusiast. Only CPU demand can request Overboost. After a minute of low activity, the default rules return to Balanced.
-
-Here's why. In the graphics test on our RTX 2070 SUPER, Enthusiast and Overboost delivered almost identical frame rates. Adding work on six CPU threads gave Overboost a measurable lead.
-
-| 1080p workload | Balanced | Enthusiast | Overboost |
-| :--- | ---: | ---: | ---: |
-| GPU rendering | 176.40 fps | 197.54 fps | 197.46 fps |
-| Rendering + CPU simulation | 59.09 fps | 65.57 fps | 68.20 fps |
-
-Median of three runs per mode in the [long synthetic tests](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/tree/v0.6.3/benchmarks), with app 0.6.0 and driver 0.3.0. Linux stayed on Performance with automatic fans. These figures compare fixed hardware modes on one Linux machine. Individual games will vary.
-
-The mixed test still fell below the default CPU threshold. For workloads like that, you can choose Overboost yourself. **A manual change takes priority**, including one detected from the laptop button. Automatic switching is off by default, runs in the tray on AC with automatic fans and uses sensor readings without looking up running games.
-
-## Set up the laptop for the way you use it
-
-| Keyboard and front light bar | Cooling |
-| :---: | :---: |
-| ![Keyboard colours, effects and separate chassis lighting controls](docs/images/lighting.png) | ![Temporary five-point fan curve editor](docs/images/editor.png) |
-
-* **Lighting.** Pick a solid keyboard colour or an effect, adjust brightness and control the front light bar separately. Restore your preferred lighting at sign-in.
-* **Personal profiles.** Save up to 24 combinations of XMG mode, Linux power policy, CPU frequency cap, display brightness and lighting. Leave any setting unchanged.
-* **Cooling.** Compare factory curves and watch both fan speeds. The experimental editor tests five points on one shared Balanced curve for 30 seconds. Independent fan curves are unavailable on this firmware. Controller errors can delay restoration.
-* **Diagnostics.** Check thermal throttling, power limits and controller response times. NVIDIA monitoring skips a sleeping GPU.
+| What you can do | On the tested E20 |
+| :--- | :--- |
+| Switch XMG modes from the app, tray or laptop button | Balanced, Enthusiast and Overboost with a KDE on-screen indicator |
+| Let the workload choose a mode | Adjustable CPU and GPU thresholds, timing and manual override |
+| Match Linux power settings to the laptop | Optional XMG sync and separate rules for AC and battery |
+| Save personal profiles | Up to 24 combinations of power settings, CPU frequency cap, display brightness and lighting |
+| Control lighting | Keyboard colours, effects and brightness, an AC keep-awake option and a separate front light bar |
+| Monitor the hardware | Temperatures, fan speeds, thermal throttling, power limits and controller response times |
+| Compare and test fan curves | **Experimental.** One shared five-point Balanced curve for 30 seconds. No independent fan curves. |
+| Restore settings at login and check for updates | Select what to restore. The app verifies signed releases before offering downloads. |
 
 ## Tested hardware
 
-| | Test system |
+> [!IMPORTANT]
+> **Check the model and firmware before installing the driver.** Only the NEO 15 (E20) configuration below has been tested. The module refuses a different board or firmware. Do not run two managers for the same embedded controller (EC).
+
+| Component | Test system |
 | :--- | :--- |
 | Laptop | XMG NEO 15 (E20), XNE15E20 |
 | Board and firmware | NB02 GMxMPxW · BIOS N.1.06 · EC 1.18 · project 15 |
@@ -63,16 +42,207 @@ The mixed test still fell below the default CPU threshold. For workloads like th
 | RGB keyboard | ITE 8291 · USB 048d:6004 · revision 0003 |
 | Desktop | CachyOS x86_64 · Linux 7.4.0-6-cachyos · KDE Plasma 6.8.4 on Wayland |
 
-The [experimental driver](driver/README.md) was also built for 6.18.68-1-cachyos-lts. We expect similar configurations of the **same E20** with different RAM or storage to work if the board, firmware and controller checks match. Other GPUs, firmware versions and NEO generations are untested. The module refuses mismatched hardware. [Check your machine before installing](INSTALL.md).
+Run this read-only check. The four lines should match the values below.
 
-## Languages and updates
+```sh
+cat /sys/class/dmi/id/{product_name,board_name,bios_version,ec_firmware_release}
+```
 
-English · Italiano · Deutsch · Français · Español · Polski · Svenska · Norsk bokmål
+```text
+XMG NEO (CML/E20)
+GMxMPxW
+N.1.06
+1.18
+```
+
+Other RAM or storage configurations of the same E20 should work if all [driver checks](INSTALL.md#check-the-laptop-first) pass. Other GPUs and generations are untested. The module also built for 6.18.68-1-cachyos-lts.
+
+## Installation
+
+### Arch Linux and CachyOS
+
+**First install only.** Already using the app? Skip to <a href="#updating">Updating</a>. The AUR package `xmg-control-center` targets a different laptop. Our package is `xmg-neo-e20-control-center`.
+
+**1. Prepare your system.** On an up-to-date system with `sudo`, run the commands below in **Bash** as your regular user. If you use Fish, start `bash` first.
+
+```bash
+sudo pacman -S --needed curl cosign coreutils tar libarchive python polkit
+```
+
+For the **driver**, run only the line for each kernel you have installed. Check the running kernel with `uname -r`. [Other kernels and Secure Boot](INSTALL.md#requirements)
+
+| Kernel | Driver prerequisites |
+| :--- | :--- |
+| Arch Linux | `sudo pacman -S --needed dkms base-devel linux-headers` |
+| Arch Linux LTS | `sudo pacman -S --needed dkms base-devel linux-lts-headers` |
+| CachyOS | `sudo pacman -S --needed dkms base-devel linux-cachyos-headers clang llvm lld` |
+| CachyOS LTS | `sudo pacman -S --needed dkms base-devel linux-cachyos-lts-headers clang llvm lld` |
+
+**2. Download and verify v0.6.3.** Start in a writable directory. This block creates a new folder, verifies the release workflow's Sigstore signature and checks the archive's SHA-256 before extraction. It stops on error. [Manual download and verification](INSTALL.md#verify-the-download)
+
+```bash
+bash -e <<'XMG'
+version=0.6.3
+file="xmg-neo-e20-control-center-$version-arch-x86_64.tar.gz"
+repo="https://github.com/Darayavaush-84/XMG-Control-Center-Linux"
+mkdir "xmg-$version"
+cd "xmg-$version"
+for asset in SHA256SUMS SHA256SUMS.sigstore.json "$file"; do
+  curl -q --proto '=https' --proto-redir '=https' -fsSL \
+    "$repo/releases/download/v$version/$asset" -o "$asset"
+done
+cosign verify-blob --bundle SHA256SUMS.sigstore.json \
+  --certificate-identity "$repo/.github/workflows/release.yml@refs/tags/v$version" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+sha256sum --check --strict --ignore-missing SHA256SUMS
+tar -xzf "$file"
+XMG
+```
+
+**3. Install.** Continue only after Cosign succeeds and the archive reports `OK`. From the same terminal, choose **one** option.
+
+**App and E20 driver** for hardware profiles, fan readings and the light bar. The first installer run checks prerequisites. The installer then tests the module build and requests administrator access.
+
+```bash
+cd xmg-0.6.3/xmg-neo-e20-control-center-0.6.3-arch-x86_64 &&
+  ./install.sh --check --driver &&
+  ./install.sh --driver &&
+  dkms status
+```
+
+**App only** for the desktop interface, available system sensors and compatible ITE keyboard lighting. This also installs the KDE indicator and keyboard access rule. Hardware profile detection requires the E20 driver.
+
+```bash
+cd xmg-0.6.3/xmg-neo-e20-control-center-0.6.3-arch-x86_64 &&
+  ./install.sh --check &&
+  ./install.sh
+```
+
+**4. Check and restart.** If you installed the driver, confirm `dkms status` shows `xmg-e20/0.3.1` as `installed` for your kernel. [Resolve build errors](INSTALL.md#verify-the-installation) before rebooting. After reboot, open **XMG Control Center** from Plasma and check the installation with `xmg-control-center --diagnose`.
+
+<details>
+<summary><strong>Build from source on other distributions</strong></summary>
+
+Only CachyOS has been tested. Check the [build requirements](INSTALL.md#requirements). Verify the [project source archive](INSTALL.md#verify-the-download), extract it and open its directory. Keep the matching sources for removal.
+
+```bash
+./install.sh --check --driver &&
+  ./install.sh --driver
+```
+
+For the app alone, omit `--driver` from both commands. For a build and tests without installation, run `./install.sh --build`. Follow the same post-install checks as above.
+
+</details>
+
+## Updating
+
+**Settings → General → Updates** checks GitHub daily, including while the app runs in the tray. You can turn automatic checks off or select **Check now**. The app verifies the signature against the exact release tag and workflow. It saves your chosen archive in `~/Downloads` after checking its SHA-256. You decide when to install it.
+
+* **Arch or CachyOS:** wait for fan trials to finish, choose **Quit** in the tray and [upgrade the installed packages with pacman](INSTALL.md#upgrading). The first-install script stops if it finds an existing installation.
+* **Source:** use the old version's installer to remove it before installing the new version. Your preferences stay in your home directory.
+
+## Uninstallation
+
+**Before removing anything**, turn off workload switching, return to automatic fans and Balanced on AC, disable **Keep keyboard backlight on** and any **Before login** settings you enabled, then choose **Quit** in the tray. [Cleanup and recovery instructions](INSTALL.md#removal)
+
+| Installation | Command |
+| :--- | :--- |
+| Arch or CachyOS, app and driver | `sudo pacman -R xmg-neo-e20-control-center xmg-e20-dkms` |
+| Arch or CachyOS, app only | `sudo pacman -R xmg-neo-e20-control-center` |
+| Arch or CachyOS, remove only the driver | `sudo pacman -R xmg-e20-dkms` |
+| Source, from the matching source folder | `./install.sh --remove` |
+
+After removing the native driver, check [the account file](INSTALL.md#removal). Reboot to unload the module. Personal settings are preserved unless you [remove them separately](INSTALL.md#personal-settings).
+
+## Automatic profile switching
+
+Enable **Performance → Adjust the XMG profile to the workload**. On AC with automatic fans, six seconds of sustained GPU demand can take the laptop from Balanced to Enthusiast. Only CPU demand can request Overboost. A minute of low activity returns it to Balanced with the default settings.
+
+**A manual choice takes priority**, including one detected from the laptop button. The app watches sensor readings without looking up running games. Workload switching is off by default. Once enabled, it runs in the tray.
+
+Turn on **Power → Linux profiles → Sync with XMG** to have Linux follow the next hardware change on AC. The [KDE indicator](osd/README.md) shows the confirmed mode for two seconds even after you quit the app.
+
+| XMG mode | CPU limits on AC (PL1 / PL2) | Linux profile with sync enabled |
+| :--- | :--- | :--- |
+| Balanced | 35 / 60 W | Balanced |
+| Enthusiast | 55 / 80 W | Balanced |
+| Overboost | 120 / 120 W | Performance |
+
+Enthusiast raises the hardware limits while keeping the desktop's balanced policy. The app shows actual CPU power separately.
+
+## Performance benchmarks
+
+| 1080p workload | Balanced | Enthusiast | Overboost |
+| :--- | ---: | ---: | ---: |
+| GPU rendering | 176.40 fps | 197.54 fps | 197.46 fps |
+| Rendering + CPU simulation | 59.09 fps | 65.57 fps | 68.20 fps |
+
+Enthusiast and Overboost were almost tied in the GPU test. The mixed workload benefited from manually selecting Overboost. Results are medians of three synthetic runs per fixed mode on the test laptop with app 0.6.0 and driver 0.3.0. [Method and limitations](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/tree/main/benchmarks)
+
+## Screenshots
+
+| Performance | Power management |
+| :---: | :---: |
+| ![XMG profiles and automatic switching](docs/images/performance.png) | ![Linux power profiles and XMG sync](docs/images/energy.png) |
+| **Keyboard and front light bar** | **Cooling** |
+| ![Keyboard colours and separate chassis lighting controls](docs/images/lighting.png) | ![Temporary five-point fan curve editor](docs/images/editor.png) |
+
+[View the update settings](docs/images/settings.png)
+
+## Supported languages
+
+English · Italian · German · French · Spanish · Polish · Swedish · Norwegian Bokmål
 
 The window and tray follow your desktop language. You can change both immediately in Settings.
 
-[Settings → General → Updates](docs/images/settings.png) checks GitHub for stable releases once a day. You can disable automatic checks or check manually. The app verifies the signed checksums against this repository's release workflow and the exact version tag. Choose an Arch bundle or source archive to download. The file appears in `~/Downloads` only after its SHA-256 matches. Installation stays in your hands.
+## FAQ
 
-[Installation and verification](INSTALL.md) · [Italian manual](GUIDE.it.md) · [KDE indicator](osd/README.md) · [Third-party notices](THIRD_PARTY.txt)
+<details>
+<summary>Will it work on another XMG, TUXEDO, Eluktronics or Tongfang laptop?</summary>
 
-Independent community project, unaffiliated with XMG or Schenker Technologies. The application uses [GPL-3.0-only](LICENSE), the kernel driver [GPL-2.0-only](LICENSES/GPL-2.0-only.txt) and the documentation [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). See [NOTICE](NOTICE) for artwork and font terms.
+A shared chassis or keyboard alone does not establish compatibility. The [experimental driver](driver/README.md) checks the board, firmware, WMI interface and EC project. Keep those checks in place. The optional module is specific to the tested E20.
+
+</details>
+
+<details>
+<summary>Do I need TUXEDO Control Center, tuxedo-drivers or XMG Backlight Installer?</summary>
+
+The test laptop runs without all three. Avoid competing tools that write to the same keyboard or embedded controller. Check which tool owns the hardware before switching.
+
+</details>
+
+<details>
+<summary>What about Ubuntu, Fedora and other desktops?</summary>
+
+The [source build](INSTALL.md#requirements) targets x86_64 Linux with systemd. The project provides no DEB or RPM packages. The on-screen indicator targets KDE Plasma 6 on Wayland. Brightness and power controls depend on desktop services.
+
+</details>
+
+<details>
+<summary>Does Secure Boot work? What happens after a kernel update?</summary>
+
+Secure Boot may require your distribution's DKMS signing setup. The release signature covers the download. Your kernel decides which modules it can load. DKMS normally rebuilds the module when matching kernel headers are available. Check `dkms status` after updates.
+
+</details>
+
+<details>
+<summary>Does it flash the firmware? How do I return to automatic cooling?</summary>
+
+The driver does not flash BIOS or EC firmware. It sends commands to the running controller. Trials use a shared curve and can temporarily affect the profile button. Select **Restore** to end a trial early. If restoration cannot be confirmed, stop issuing commands and reboot. [Fan trial safeguards](driver/README.md#balanced-fan-curve-trial)
+
+</details>
+
+<details>
+<summary>What keeps running when I close the window?</summary>
+
+When the tray is available, closing the window leaves workload switching and update checks running if enabled. **Quit** stops the app. The separate KDE indicator can still show button changes and apply Linux power rules. The driver handles the keyboard idle timer.
+
+</details>
+
+## Contributing
+
+Have a different model or a reproducible issue? [Read the contribution guide](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/blob/main/CONTRIBUTING.md) before opening an issue or pull request. Hardware changes need evidence from the target machine.
+
+## License and credits
+
+Independent community project, unaffiliated with XMG or Schenker Technologies. [Application GPL-3.0-only](LICENSE) · [Kernel driver GPL-2.0-only](LICENSES/GPL-2.0-only.txt) · [Documentation CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt) · [Artwork and fonts](NOTICE) · [Third-party notices](THIRD_PARTY.txt) · [Release notes](CHANGELOG.md)

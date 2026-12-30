@@ -46,7 +46,7 @@ def payload(driver):
             "/usr/share/licenses/xmg-control-center/NOTICE": ("NOTICE", 0o644),
             **{f"/usr/share/doc/xmg-control-center/{name}": (name, 0o644) for name in (
                 "README.md", "driver/README.md", "osd/README.md", "CHANGELOG.md", "INSTALL.md",
-                "NOTICE", "LICENSE", "THIRD_PARTY.txt", "GUIDE.it.md", "LICENSES/CC-BY-SA-4.0.txt",
+                "NOTICE", "LICENSE", "THIRD_PARTY.txt", "GUIDE.md", "LICENSES/CC-BY-SA-4.0.txt",
                 "LICENSES/GPL-2.0-only.txt", "docs/images/overview.png", "docs/images/performance.png",
                 "docs/images/energy.png", "docs/images/lighting.png", "docs/images/editor.png",
                 "docs/images/settings.png",

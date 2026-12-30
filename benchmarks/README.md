@@ -1,40 +1,81 @@
-# Misure locali del NEO 15 E20
+# XMG NEO 15 (E20) benchmarks
 
-Gli strumenti di questa cartella sono separati dall’app. Le prove automatiche eseguono soltanto i controlli in memoria. L’eseguibile di rendering va compilato e avviato esplicitamente.
+These tools compare fixed hardware profiles on one laptop. The app does not run them. The automated test suite uses synthetic inputs. Running the renderer is a separate, deliberate load test.
 
-## Confrontare i profili
+## Results
 
-Sono necessari G++, OpenMP, EGL, OpenGL ES 3, nvidia-smi, powerprofilesctl, Python 3 e l’accesso in lettura ai contatori del pacchetto Intel e al driver XMG. Il controllo si aspetta la RTX 2070 del notebook su 0000:01:00.0. Il rendering avviene fuori schermo a 1920 × 1080 con quattro campioni dello shader per pixel e una sincronizzazione a ogni fotogramma. La scena mista aggiunge una simulazione numerica a sei thread prima di ogni fotogramma. Per i risultati del 29 dicembre si sono usati i 16 processori logici del notebook, senza cambiare il limite Turbo di 4.500 MHz.
+Median frames per second across three runs per mode and scene on 29 December 2026. Each run excludes 240 warm-up frames.
 
-Dalla cartella `linux` si può compilare il programma e misurare un profilo già selezionato. I nomi delle directory di destinazione devono essere nuovi.
+| Series | Workload | Balanced | Enthusiast | Overboost |
+| --- | --- | ---: | ---: | ---: |
+| Short | GPU rendering | 176.53 | 195.71 | 195.35 |
+| Short | Rendering + CPU simulation | 71.02 | 73.48 | 76.21 |
+| Long | GPU rendering | 176.40 | 197.54 | 197.46 |
+| Long | Rendering + CPU simulation | 59.09 | 65.57 | 68.20 |
+
+In the long graphics scene, Enthusiast and Overboost both reached a median GPU clock of 1,515 MHz under a 115 W GPU limit. Their 0.08 fps difference was smaller than the variation between runs. In the long mixed scene, the median frame rate for Overboost was about 4% higher than for Enthusiast.
+
+These measurements compare **fixed modes**. The mixed scene stayed below the default CPU threshold for Overboost. Select it manually to measure that workload. A specific game's performance needs testing in that game.
+
+## Test conditions
+
+* XMG NEO 15 (E20), Intel Core i7-10875H, 16 logical processors, RTX 2070 SUPER Mobile, NVIDIA 620.85.02.
+* Control Center 0.6.0 and kernel module 0.3.0. Linux Performance profile, 4,500 MHz CPU ceiling, AC power and automatic fans. The desktop session stayed active.
+* Offscreen EGL and OpenGL ES 3.2 at 1920 × 1080 with four shader samples per pixel and a wait for each frame to finish. The mixed scene adds a six-thread numerical simulation before each frame.
+* Short runs measure 1,500 GPU frames or 720 mixed frames. Long runs measure 4,800 or 1,800 respectively. Compare profiles within the same series because the run length changes how much of the animation is measured.
+
+## Reproduce the comparison
+
+The scripts expect the test laptop's NVIDIA GPU at `0000:01:00.0`, the XMG driver, Linux powercap counters and readable CPU energy and throttle counters. You need G++, OpenMP, EGL, OpenGL ES 3, `nvidia-smi`, `powerprofilesctl` and Python 3.
+
+Record your settings first. Temporarily turn off workload switching and XMG sync if enabled. Keep the Linux profile, CPU ceiling, AC power and automatic cooling fixed. The scripts read the selected mode and stop if a check detects a change. They never select a mode for you. The temperature and time cutoffs apply only to the benchmark.
+
+From the repository root, build the renderer and create a fresh results directory.
 
 ```bash
-g++ -std=c++17 -O3 -Wall -Wextra -Werror -fopenmp benchmarks/render.cpp -lEGL -lGLESv2 -o /tmp/xmg-e20-render
-python3 -B benchmarks/measure.py gpu /tmp/xmg-fps/1-balanced-gpu --render /tmp/xmg-e20-render --long
-python3 -B benchmarks/measure.py mixed /tmp/xmg-fps/1-balanced-mixed --render /tmp/xmg-e20-render --long
+work=$(mktemp -d)
+mkdir "$work/long"
+g++ -std=c++17 -O3 -Wall -Wextra -Werror -fopenmp benchmarks/render.cpp -lEGL -lGLESv2 -o "$work/render"
 ```
 
-Per confrontare le prestazioni tieni fissi il profilo Linux, il limite Turbo, le ventole automatiche e l’alimentazione da rete. Disattiva temporaneamente il cambio di profilo e la sincronizzazione con Linux se sono attivi, annotando le scelte da ripristinare. Gli script di questa cartella leggono il profilo e si fermano se cambia. Nessuno script qui imposta il profilo del notebook. Le soglie d’interruzione del carico valgono solo per la misura.
-
-Ripeti per i tre profili con lo stesso numero di passaggi, alternando l’ordine, e lascia raffreddare il notebook tra i passaggi. Mantieni in directory separate le serie lunghe e brevi. Calcola le mediane con `python3 -B benchmarks/summarize.py /tmp/xmg-fps`. Ogni sottocartella deve corrispondere a una misura completa.
-
-- Ogni misura esclude 240 fotogrammi di avviamento. La prova breve misura 1.500 fotogrammi grafici o 720 misti. Quella lunga ne misura 4.800 o 1.800.
-- Gli FPS sono il numero di fotogrammi diviso per il tempo complessivo. Il valore 1% low è 1.000 diviso per la media, in millisecondi, dell’1% dei fotogrammi più lenti, arrotondando il numero di fotogrammi per eccesso. Il percentile 99 è un tempo in millisecondi.
-- I campioni di potenza e frequenza sono raccolti ogni mezzo secondo circa. La potenza CPU deriva dalla differenza del contatore RAPL, la potenza GPU è la mediana delle letture. I millisecondi di limitazione sono la variazione del contatore del pacchetto per prova, quindi dipendono anche dalla durata.
-- Le misure riguardano queste scene e questo hardware. Una differenza di FPS in un gioco va verificata in quel gioco.
-
-## Valutare soglie e isteresi senza accedere all’hardware
-
-`fan_plan.py` legge le stesse tabelle di riferimento verificate dai test Rust. Crea un esempio con due canali ipotetici, poi modifica il documento. Ogni canale ha una curva CPU e una curva GPU separate.
+Select Balanced first. Run each command separately and allow the laptop to cool between runs.
 
 ```bash
-python3 -B benchmarks/fan_plan.py --example 5B9F > /tmp/xmg-piano.json
-printf '[[48,35],[53,35],[56,35],[53,35],[49,35]]\n' > /tmp/xmg-sequenza.json
-python3 -B benchmarks/fan_plan.py --plan /tmp/xmg-piano.json --trace /tmp/xmg-sequenza.json
+python3 -B benchmarks/measure.py gpu "$work/long/1-balanced-gpu" --render "$work/render" --long
+python3 -B benchmarks/measure.py mixed "$work/long/1-balanced-mixed" --render "$work/render" --long
 ```
 
-Le soglie `up` sono superate in salita con un confronto stretto, le `down` in discesa quando la temperatura scende sotto la soglia. Ogni coppia di ingressi corrisponde a una chiamata della routine. Le temperature sono intere e si può avanzare di un solo gradino a ogni chiamata. Il gradino zero è implicito. I `levels` sono richieste nella scala dell’editor. Per ciascun canale si prende la maggiore fra la richiesta CPU e quella GPU.
+Repeat with Enthusiast and Overboost, changing the directory names to match. Use a new directory for every run. Rotate the order of the modes across repetitions. For a short series, omit `--long` and use a separate parent directory. Restore your original settings when finished.
 
-Il confronto esplora da fermo gli stati raggiungibili nel campo ammesso dalla prova temporanea. Mantiene per ogni ingresso la storia minima che ha raggiunto lo stato del firmware e quelli dei due canali ipotetici. Un conflitto restituisce il primo esempio che lo dimostra. Si possono provare, per esempio, un secondo gradino CPU a 45 sul solo secondo canale, oppure una seconda soglia di discesa CPU a 48 su entrambi.
+Calculate medians once every mode has the same number of completed runs for each scene.
 
-`compatible: true` indica che la richiesta comune può essere descritta da cinque valori condivisi. `false` indica un conflitto. `null` segnala che un gradino non è stato raggiunto. Restano sotto il controllo del firmware l’avviamento, la rampa, le differenze tra uscite e lo spegnimento. Lo strumento non scrive configurazioni né invia richieste al controller. Nessun risultato è una misura dei giri, del rumore o del rendimento termico.
+```bash
+python3 -B benchmarks/summarize.py "$work/long"
+```
+
+The summary checks every run against the recorded frame times. FPS is the frame count divided by total duration. The 1% low is 1,000 divided by the mean duration in milliseconds of the slowest 1% of frames, rounding the frame count up. The 99th percentile is a frame time.
+
+Power and clock measurements are sampled roughly every half second. CPU package power comes from the RAPL energy difference. GPU power is the median of the readings. Throttle time is the change in the package counter over a run, so duration matters.
+
+## Explore fan thresholds without hardware access
+
+`fan_plan.py` reads the same reference tables checked by the Rust tests. This example creates two hypothetical channels, each with its own CPU and GPU curves. Edit the plan to try different thresholds.
+
+```bash
+plan_dir=$(mktemp -d)
+python3 -B benchmarks/fan_plan.py --example 5B9F > "$plan_dir/plan.json"
+printf '[[48,35],[53,35],[56,35],[53,35],[49,35]]\n' > "$plan_dir/trace.json"
+python3 -B benchmarks/fan_plan.py --plan "$plan_dir/plan.json" --trace "$plan_dir/trace.json"
+```
+
+Each pair of integer temperatures represents one evaluation. The step increases only above `up` and decreases only below `down`. It moves at most one step per evaluation. Step zero is implicit. Each channel uses the higher of its CPU and GPU requests, with `levels` expressed on the editor's scale.
+
+Starting at rest, the comparison explores reachable states within the temporary trial's allowed range. For each input it keeps a shortest history reaching the firmware state and the two hypothetical channel states. A conflict returns the first example that demonstrates it. Try setting the second CPU level to 45 on just the second channel or the second CPU down threshold to 48 on both.
+
+| `compatible` | Interpretation |
+| --- | --- |
+| `true` | Five shared values can represent the common request. |
+| `false` | A conflict prevents a shared representation. |
+| `null` | The analysis did not reach a step. |
+
+The firmware still controls fan startup, ramping, differences between outputs and stopping. This tool sends no controller requests and writes no configuration. Its output cannot predict actual RPM, noise or thermal performance.
