@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <action id="local.xmg.e20.turbo">
+    <description>Set the XMG NEO E20 CPU frequency limit</description>
+    <description xml:lang="it">Imposta il limite di frequenza CPU del NEO E20</description>
+    <message>Changing the CPU limit requires the authorized local session</message>
+    <message xml:lang="it">Per cambiare il limite CPU serve la sessione locale autorizzata</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/xmg-control-center/e20-turbo</annotate>
+  </action>
+</policyconfig>

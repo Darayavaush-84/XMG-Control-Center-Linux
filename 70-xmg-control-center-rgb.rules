@@ -1,0 +1,2 @@
+# XMG NEO E20, ITE 8291 rev. 0003, interfaccia luci HID
+ACTION!="remove", SUBSYSTEM=="hidraw", KERNEL=="hidraw*", ENV{ID_BUS}=="usb", ENV{ID_VENDOR_ID}=="048d", ENV{ID_MODEL_ID}=="6004", ENV{ID_REVISION}=="0003", ENV{ID_USB_INTERFACE_NUM}=="01", ATTRS{bInterfaceProtocol}=="00", TAG+="uaccess"

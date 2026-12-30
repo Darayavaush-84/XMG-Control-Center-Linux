@@ -1,0 +1,22 @@
+{
+  "productName": "XMG Control Center",
+  "identifier": "local.xmg.control-center",
+  "build": { "frontendDist": "ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{
+      "title": "XMG Control Center",
+      "create": false,
+      "width": 1216, "height": 800,
+      "minWidth": 740, "minHeight": 540,
+      "resizable": true,
+      "dragDropEnabled": false,
+      "backgroundColor": "#101319"
+    }],
+    "security": {
+      "capabilities": [],
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+    }
+  },
+  "bundle": { "active": false, "icon": ["assets/icon.png"] }
+}

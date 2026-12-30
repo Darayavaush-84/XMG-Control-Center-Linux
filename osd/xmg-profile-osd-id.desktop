@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=XMG profile display
+Name[it]=Avviso profilo XMG
+NoDisplay=true
+TryExec=/usr/bin/xmg-profile-osd
+Exec=/usr/bin/xmg-profile-osd
+Icon=xmg-control-center
+Terminal=false
+StartupNotify=false

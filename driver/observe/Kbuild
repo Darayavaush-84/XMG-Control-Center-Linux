@@ -1,0 +1,5 @@
+obj-m := xmg_e20_observe.o
+# Check the actual header. Distribution kernels may backport the new WMI API.
+ifneq ($(shell grep -w wmidev_invoke_method $(srctree)/include/linux/wmi.h),)
+ccflags-y += -DE20_WMI_BUFFER
+endif

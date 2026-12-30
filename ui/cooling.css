@@ -1,0 +1,201 @@
+/* A column for each commanded level. The graph points share the same centres. */
+.curveTable {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13px;
+  color: var(--text);
+  text-align: center;
+}
+.curveTable th {
+  font-weight: 500;
+  color: var(--muted);
+}
+.curveTable :is(th, td) {
+  padding: 3px 0;
+}
+.curveTable th:first-child {
+  text-align: start;
+  width: 10%;
+  overflow-wrap: anywhere;
+}
+.curveTable thead th {
+  padding-top: 0;
+}
+.curveTable .factoryReadings tr:first-child > * {
+  padding-top: 7px;
+  border-top: 1px solid var(--softline);
+}
+.curveTable td.warn {
+  font-weight: 600;
+}
+.curveTable .stepper {
+  padding-bottom: 5px;
+}
+.curveTable output {
+  color: var(--ink);
+  min-width: 3em;
+}
+.editor #editorChart {
+  height: clamp(143px, 13vw, 202px);
+}
+.editor .segments.fill button {
+  min-width: 0;
+  padding-inline: 5px;
+  overflow-wrap: anywhere;
+}
+.editor .sectionTitle .inline {
+  gap: 8px;
+  justify-content: flex-end;
+}
+.editor .sectionTitle .inline span:first-child {
+  font-size: 13px;
+  color: var(--text);
+}
+.editor .pad.actions {
+  flex-wrap: wrap;
+  padding-block: 10px;
+}
+.editor .pad.actions .note {
+  flex: 1 1 245px;
+  margin-top: 0;
+  font-size: 13px;
+}
+.curvePlot input[data-readout] {
+  display: block;
+  width: 88%;
+  margin: 0 0 10px 9%;
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+.curvePlot:focus-within .cursor {
+  opacity: 0.85;
+}
+.curvePlot output {
+  min-height: 3em;
+  line-height: 1.55;
+}
+.curvePlot > h3 {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.curvePlot h3 small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.curveResult {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  border-top: 1px solid var(--softline);
+  padding: 12px 20px;
+  color: var(--text);
+  font-size: 13px;
+}
+.curveResult strong {
+  color: var(--ink);
+}
+.curveResult span:last-child {
+  color: var(--muted);
+}
+.curveResult.pending span:last-child {
+  color: var(--warn);
+}
+.trialBanner > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.trialBanner > button {
+  flex-shrink: 0;
+}
+.trialBanner > span {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 846px), (min-width: 976px) and (max-width: 1040px) {
+  .curveTable output {
+    min-width: 2.7em;
+  }
+  .curveTable .stepper .iconButton {
+    min-width: 26px;
+  }
+  .curveTable th:first-child {
+    font-size: 12px;
+  }
+  .trialBanner {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+}
+
+.curveTable small {
+  display: block;
+  line-height: 1.3;
+  color: var(--muted);
+  font-size: 12px;
+}
+.curves .legend span:nth-child(2)::before {
+  background: repeating-linear-gradient(to right, var(--warn) 0 6px, transparent 6px 11px);
+}
+.editor .segments + .note {
+  font-size: 13px;
+  margin-top: 10px;
+}
+#editorChart {
+  position: relative;
+}
+#editorChart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#editorChart span {
+  position: absolute;
+  transform: translateY(-50%);
+  font-size: 12px;
+  color: var(--muted);
+}
+#editorChart .curveHandle {
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  height: 34px;
+  width: 38px;
+  cursor: ns-resize;
+  touch-action: none;
+  color: var(--accent);
+}
+.curveHandle::before {
+  content: '';
+  width: 11px;
+  height: 11px;
+  border: 2px solid currentColor;
+  background: var(--card);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.curveHandle::after {
+  content: attr(data-value);
+  position: absolute;
+  bottom: 25px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+.curveHandle:hover::before {
+  background: var(--accent);
+  box-shadow: 0 0 0 4px var(--active);
+}
+.curveHandle:hover::after {
+  color: var(--accent);
+}
+
+.editor .fanPresetNote {
+  padding: 0 18px 12px;
+}
+.editor .fanPresetNote .note {
+  margin: 0;
+}

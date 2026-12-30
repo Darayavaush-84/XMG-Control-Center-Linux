@@ -1,0 +1,48 @@
+pkgbase=xmg-neo-e20-control-center
+pkgname=(xmg-neo-e20-control-center xmg-e20-dkms)
+pkgver=@VERSION@
+pkgrel=1
+url='https://github.com/Darayavaush-84/XMG-Control-Center-Linux'
+arch=(x86_64)
+license=('GPL-3.0-only' 'CC-BY-SA-4.0' 'LicenseRef-XMG-Artwork' 'OFL-1.1')
+makedepends=(rust cmake gcc python qt6-base layer-shell-qt libglvnd pkgconf webkit2gtk-4.1 gtk3)
+checkdepends=(desktop-file-utils libxml2 systemd nodejs dbus)
+options=(!debug !lto)
+source=("$pkgbase-$pkgver-source.tar.gz")
+sha256sums=('@SHA256@')
+
+build() {
+    cd "$pkgbase-$pkgver"
+    packaging/build.sh build
+}
+
+check() {
+    cd "$pkgbase-$pkgver"
+    packaging/build.sh check
+}
+
+package_xmg-neo-e20-control-center() {
+    pkgdesc='XMG Control Center and KDE profile display for XMG NEO E20'
+    # The old local name is also used by an unrelated AUR package.
+    conflicts=(xmg-control-center)
+    depends=(curl cosign xdg-utils glibc libgcc libstdc++ qt6-base layer-shell-qt libglvnd wayland libxkbcommon
+             libx11 libxi libxcursor libxrandr systemd python coreutils polkit
+             gtk3 libayatana-appindicator webkit2gtk-4.1 libsoup3 cairo gdk-pixbuf2 glib2 dbus)
+    optdepends=('xmg-e20-dkms: hardware profiles and chassis lighting on the validated E20'
+                'power-profiles-daemon: Linux power profiles'
+                'powerdevil: KDE screen brightness'
+                'libnotify: tray feedback' 'nvidia-utils: NVIDIA monitoring')
+    cd "$pkgbase-$pkgver"
+    python3 -IB packaging/layout.py stage app "$pkgdir"
+}
+
+package_xmg-e20-dkms() {
+    pkgdesc='Experimental E20 module 0.3.1 and restricted controls for XMG NEO CML/E20'
+    license=('GPL-2.0-only' 'GPL-3.0-only' 'CC-BY-SA-4.0')
+    depends=(dkms python polkit systemd bash make)
+    optdepends=('linux-headers: headers for the Arch Linux kernel'
+                'clang: for kernels built with Clang' 'llvm: for kernels built with LLVM'
+                'lld: linker for kernels built with LLVM')
+    cd "$pkgbase-$pkgver"
+    python3 -IB packaging/layout.py stage driver "$pkgdir"
+}

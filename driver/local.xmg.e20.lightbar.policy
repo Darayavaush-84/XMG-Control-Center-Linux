@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <action id="local.xmg.e20.lightbar">
+    <description>Switch the XMG E20 light bar or report keyboard illumination</description>
+    <description xml:lang="it">Comanda la barra LED o segnala lo stato della luce della tastiera XMG E20</description>
+    <message>XMG lighting requires an active local session</message>
+    <message xml:lang="it">Per le luci XMG serve una sessione locale attiva</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/xmg-control-center/e20-lightbar</annotate>
+  </action>
+</policyconfig>

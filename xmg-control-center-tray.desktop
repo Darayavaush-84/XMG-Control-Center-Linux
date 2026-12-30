@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=XMG Control Center
+Comment=Start XMG Control Center in the system tray
+Comment[it]=Avvia XMG Control Center nell’area di notifica
+TryExec=/usr/bin/xmg-control-center
+Exec=/usr/bin/xmg-control-center --tray
+Icon=xmg-control-center
+Terminal=false
+OnlyShowIn=KDE;
+StartupNotify=false
+X-KDE-StartupNotify=false
+X-KDE-autostart-after=panel

@@ -1,0 +1,29 @@
+[package]
+name = "xmg-control-center"
+version = "0.6.3"
+edition = "2021"
+description = "Hardware profiles, lighting and monitoring for the XMG NEO 15 E20 on Linux"
+license = "GPL-3.0-only"
+repository = "https://github.com/Darayavaush-84/XMG-Control-Center-Linux"
+
+[[bin]]
+name = "xmg-control-center"
+path = "src/main.rs"
+
+[dependencies]
+gtk = "0.19"
+nvml-wrapper = "0.13"
+libappindicator = "0.10"
+tauri = { version = "~2.13", features = ["custom-protocol"] }
+webkit2gtk = "3"
+cairo-rs = { version = "0.22", features = ["png"] }
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+
+[build-dependencies]
+serde_json = "1"
+tauri-build = "~2.8"
+
+[profile.release]
+opt-level = 2
+strip = true

@@ -1,0 +1,13 @@
+/dist/
+/target/
+/analysis/
+__pycache__/
+*.pyc
+*.log
+*.pkg.tar.*
+*.ko
+*.o
+*.cmd
+Module.symvers
+modules.order
+/gen/schemas/

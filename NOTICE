@@ -1,0 +1,24 @@
+XMG Control Center for Linux 0.6.3
+Copyright 2026 Darayavaush-84, except where otherwise indicated.
+
+The desktop application, KDE indicator, user-space helpers and packaging
+scripts are distributed under GPL-3.0-only. See LICENSE. The independent
+Linux kernel module, observer and GPL-2.0-only marked C tests retain
+GPL-2.0-only. See driver/e20/COPYING. The application uses the kernel's
+user-space interfaces. Each component retains its own license.
+
+Project documentation is licensed under CC BY-SA 4.0. Attribute the
+project and link to https://github.com/Darayavaush-84/XMG-Control-Center-Linux.
+The embedded artwork, logos, trademarks and third-party material in the
+documentation retain their respective terms.
+
+The project icon, wordmark and NEO 15 illustration are reserved artwork.
+Permission is granted to reproduce and redistribute them unmodified as
+part of this software or its documentation, including in modified copies
+of the software. This does not grant rights to use the project's branding
+to imply endorsement. The illustration uses XMG's 2020 NEO 15 press photos
+as a reference. Product names and third-party marks belong to their owners.
+This project is independent of XMG and Schenker Technologies.
+
+IBM Plex Sans and Sora retain the SIL Open Font License 1.1. See ui/fonts/.
+Third-party software retains its respective terms. See THIRD_PARTY.txt.

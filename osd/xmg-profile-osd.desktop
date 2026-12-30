@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=XMG profile display
+Name[it]=Avviso profilo XMG
+Comment=Show the confirmed hardware profile in the upper left corner
+Comment[it]=Mostra il profilo hardware confermato in alto a sinistra
+TryExec=/usr/bin/xmg-profile-osd
+Exec=/usr/bin/xmg-profile-osd
+Icon=xmg-control-center
+Terminal=false
+OnlyShowIn=KDE;
+StartupNotify=false
+X-KDE-StartupNotify=false
+X-KDE-autostart-after=panel

@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=XMG Control Center
+GenericName=Notebook controls
+GenericName[it]=Controlli del notebook
+Comment=Hardware monitoring, power profiles and brightness
+Comment[it]=Monitoraggio hardware, profili energetici e luminosità
+Exec=/usr/bin/xmg-control-center
+TryExec=/usr/bin/xmg-control-center
+Icon=xmg-control-center
+Terminal=false
+Categories=System;Monitor;
+Keywords=temperature;CPU;GPU;battery;brightness;lighting;
+Keywords[it]=temperature;CPU;GPU;batteria;luminosità;
+StartupWMClass=xmg-control-center

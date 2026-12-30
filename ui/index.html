@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>XMG Control Center</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="cooling.css" />
+    <link rel="preload" href="neo-15-e20.png" as="image" />
+    <script defer src="icons.js"></script>
+    <script defer src="notebook.js"></script>
+    <script defer src="core.js"></script>
+    <script defer src="cooling.js"></script>
+    <script defer src="curves.js"></script>
+    <script defer src="lighting.js"></script>
+    <script defer src="automatic.js"></script>
+    <script defer src="profiles.js"></script>
+    <script defer src="requests.js"></script>
+    <script defer src="overview.js"></script>
+    <script defer src="views.js"></script>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <div id="shell">
+      <aside id="rail"></aside>
+      <div id="workspace">
+        <header id="top"></header>
+        <div id="trial" role="status"></div>
+        <main id="content" tabindex="-1"></main>
+      </div>
+    </div>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <dialog id="confirm" aria-describedby="dialogText" aria-labelledby="dialogTitle"></dialog>
+  </body>
+</html>

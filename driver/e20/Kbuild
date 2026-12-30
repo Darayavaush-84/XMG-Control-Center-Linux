@@ -1,0 +1,6 @@
+obj-m += xmg_e20.o
+xmg_e20-y := core.o transport.o profiles.o sensors.o diagnostics.o fans.o keyboard.o lightbar.o power.o
+# Check the actual header. Distribution kernels may backport the new WMI API.
+ifneq ($(shell grep -w wmidev_invoke_method $(srctree)/include/linux/wmi.h),)
+ccflags-y += -DE20_WMI_BUFFER
+endif
