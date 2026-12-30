@@ -1,111 +1,208 @@
-# Driver XMG E20
+# XMG E20 driver
 
-Versione sperimentale 0.3.1 per XMG NEO (CML/E20), scheda NB02 GMxMPxW, BIOS N.1.06, EC 1.18, progetto 15. Il driver si associa all’interfaccia WMI BC verificata. Non abbina per somiglianza altri modelli o firmware e non attiva alcun profilo al caricamento. Non caricare due driver che gestiscono lo stesso controller.
+**Experimental kernel module `xmg_e20`, version 0.3.1.** This driver supports the XMG NEO (CML/E20) with an NB02 GMxMPxW board, BIOS N.1.06, embedded controller (EC) firmware 1.18 and EC project ID 15. It binds to the validated BC WMI interface. A similar model name or firmware version is insufficient. Loading the module leaves the current hardware profile unchanged.
 
-Il firmware può presentare Balanced all’avvio come `0xB0`. Dalla versione 0.2.0 il modulo riconosce questo valore soltanto con byte adiacente `0x6C` e con i limiti di 35 e 60 W letti nel controller. I valori incoerenti e la variante con bit di aumento forzato vengono rifiutati. Il driver non invia mai `0xB0` come comando.
+> **Use only one driver to manage the EC.** Two drivers can interfere with each other's commands. If a fan curve trial ends without confirmation that automatic control has resumed, stop issuing commands and reboot.
 
-## Installazione
+## Installation
 
-Seguire INSTALL.md nella cartella principale. L’opzione `--driver` compila il modulo per il kernel corrente prima di procedere. DKMS lo ricompila in occasione degli aggiornamenti. Installare gli header di ogni kernel utilizzato. Il caricamento è previsto al riavvio tramite modules-load.d, con `controls=1` in modprobe.d. Per usare solo i sensori, l’amministratore può creare un file /etc/modprobe.d/xmg-e20.conf con `options xmg_e20 controls=0` e riavviare.
+Follow the [installation guide](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/blob/main/INSTALL.md). Install matching headers for every kernel you use. The installer's `--driver` option builds the module for the running kernel before installation. DKMS rebuilds it when you update the kernel.
 
-## Autorizzazioni
+The installer configures `modules-load.d` to load the module at boot and `modprobe.d` to enable `controls=1`. For **sensor access only**, an administrator can put the following line in `/etc/modprobe.d/xmg-e20.conf` and reboot.
 
-La sessione locale attiva dell’utente registrato in /etc/xmg-e20.user può chiedere a polkit di selezionare un profilo o commutare la barra LED. Il file è di root e contiene una sola riga UID:nome. L’utente può anche comunicare lo stato della luce ITE tramite `e20-lightbar`. Anche altri processi della stessa sessione possono chiedere queste operazioni. I comandi risiedono in /usr/lib/xmg-control-center. Dalla 0.3.0 il modulo non consente l’attivazione forzata delle ventole. I comandi avanzati passano da `e20-advanced` con conferma amministrativa. Non esiste una regola polkit senza password per questo eseguibile. Il driver non scrive watt o tensioni.
+```text
+options xmg_e20 controls=0
+```
 
-## Profili e compatibilità
+## Permissions
 
-`xmg_command` richiede `controls=1` e `CAP_SYS_ADMIN`. Accetta esclusivamente il profilo di partenza e quello richiesto, separati da due punti, per esempio `balanced:enthusiast`. Sono ammessi `balanced`, `enthusiast` e `overboost`. Il modulo controlla l’alimentatore, la disponibilità del controller e il profilo sotto la stessa esclusione usata per l’invio. Ricontrolla il byte grezzo anche dopo una verifica dei limiti di B0. Una variazione osservata interrompe il comando. Il tasto fisico e il firmware sono indipendenti da questo blocco. Una pressione successiva all’ultima lettura può ancora coincidere con l’invio.
+The root-owned file `/etc/xmg-e20.user` contains one line in the form `UID:username`. The registered user's active local session can ask polkit to switch profiles or toggle the front light bar. It can also report the ITE keyboard lighting state through `e20-lightbar`. Other processes in the same session can make these requests.
 
-Il programma di supporto passa il valore atteso anche in caso di ripristino. Una scelta diversa rilevata durante l’assestamento annulla il ripristino. Dopo una risposta incerta il comando non viene ripetuto con il vecchio protocollo. Le versioni 0.2.0 e 0.2.1 già caricate ricevono ancora il solo nome richiesto, con una verifica aggiuntiva in spazio utente. Solo con quelle versioni è possibile interrompere un precedente aumento forzato delle ventole. Dalla 0.3.0 il bit di aumento resta rilevabile come `external`.
+The helpers live in `/usr/lib/xmg-control-center`. Advanced operations go through `e20-advanced` and require administrator approval. There is no passwordless polkit rule for this helper. The driver never writes power limits or voltages. Modules from 0.3.0 onward cannot force fan boost.
 
-## Diagnostica
+## Hardware profiles and compatibility
 
-Controllare `dkms status`, `modinfo xmg_e20` e `xmg-control-center --diagnose`. La compilazione riuscita non garantisce il caricamento con Secure Boot. Il rilevatore in observe/ è solo codice diagnostico, escluso dall’installazione.
+Writing to `xmg_command` requires `controls=1` and `CAP_SYS_ADMIN`. Supply the expected current profile and the requested profile separated by a colon, for example `balanced:enthusiast`. Valid names are `balanced`, `enthusiast` and `overboost`.
 
-### Statistiche WMI
+The module checks AC power, controller availability and the current profile while holding the same lock it uses to send the command. If it detects a profile change, it stops. The physical button and firmware operate independently of this lock. A button press after the last read can still coincide with the command.
 
-Dal modulo 0.3.1, `xmg_stats` espone un campione coerente in sola lettura. I valori sono cumulativi dal collegamento del driver e rimangono in RAM durante la sospensione. La lettura non esegue transazioni e non incrementa i contatori. Usa lo stesso mutex, quindi può attendere un’operazione già in corso.
+### Balanced at boot
 
-* Il formato `v1` riporta `reads` e `writes` per tutte le operazioni WMI tentate, comprese quelle fallite. `errors` conta gli errori del trasporto, le risposte di lettura non valide e gli echi di scrittura difformi. I rifiuti prima dell’invio e le differenze fra valori attesi e riletti non sono errori del trasporto.
-* `wire_ns` e `wire_peak_ns` riportano somma e massimo dei tempi delle singole transazioni. `locks`, `wait_ns` e `wait_peak_ns` misurano il numero di acquisizioni del mutex, la somma e il massimo delle attese. Il tempo è monotono ed esclude il sonno. Una richiesta può comprendere più transazioni.
-* `retries` conta i nuovi tentativi del watchdog dopo un rilascio fallito. `recoveries` conta quelli riusciti. Il primo rilascio e le richieste manuali restano distinti. L’esito dell’ultima prova si legge in `xmg_curve_event`.
+The firmware can report Balanced as `0xB0` at startup. Since 0.2.0 the module accepts this value only if the adjacent byte is `0x6C` and the EC reports power limits of 35 W and 60 W. It rejects inconsistent readings and the variant with the forced fan boost bit set. After checking the limits, it reads the raw mode byte again. The driver never sends `0xB0` as a command.
 
-### Attributi di lettura
+### Restoring a profile
 
-I nuovi attributi sono in sola lettura e si trovano sul dispositivo collegato al driver WMI xmg-e20. Non accettano indirizzi forniti dall’utente. In `xmg_status` il campo ventole può ora contenere `curve` durante la prova o il ripristino.
+The helper supplies the expected current profile even when restoring a previous setting. If it detects another selection while the controller settles, it cancels the restore. An ambiguous response never triggers a retry using the older protocol.
 
-* `xmg_telemetry` restituisce una riga v1 con stato grezzo, ACIC, bit applicativo e di segnalazione, PL1 e PL2, famiglia e variante, temperature, gradini, richieste, obiettivo, contatori e due letture RPM. La lettura fa fino a 27 operazioni WMI su coppie di byte. Un cambio osservabile di progetto, stato, alimentazione o limiti scarta il campione. Una transizione che torna al punto di partenza tra due letture potrebbe sfuggire. Limiti e profilo grezzi, compreso B0, non autorizzano comandi. I campi `gpu_misses` e `gpu_skip` riportano rispettivamente il contatore 069D e il solo bit 3 di 045B (GC6I). La temperatura EC è filtrata. Il ramo GPU può mantenere l’ultimo valore, saltare la lettura o sostituirla con 32 al raggiungimento del conteggio 10. Gli indicatori si leggono in sequenza e sono indizi sulla validità del dato. Per il secondo percorso termico si leggono anche 0620, 0626, 0874 e 087C. L’aggregato 045C è il secondo byte della lettura a 045B. Questi dati non modificano le verifiche di coerenza né la disponibilità dei comandi.
-* `xmg_battery_info` restituisce i valori EC XIF1, XIF2 e CYCN. Richiede BPST e BSOK validi, ricontrolla la coppia delle capacità e scarta valori mancanti o sentinelle. Fino a nove letture. CYCN a 65535 viene mostrato come non disponibile.
-* `xmg_lightbar_info` distingue off, fixed, sequence e conditional con la stessa lettura già usata per lo stato della barra. Si applicano gli stessi requisiti di alimentazione e supporto. Gli helper continuano a usare xmg_lightbar.
+With modules 0.2.0 and 0.2.1 already loaded, the helper performs an extra check in user space and sends only the requested name. Only these versions can stop a previously forced fan boost. From 0.3.0 onward the driver still reports the boost bit as `external`.
 
-I primi due attributi limitano l’avvio di letture dello stesso tipo a una ogni tre secondi. Il controllo dei tempi avviene dopo ogni chiamata WMI. A due secondi si interrompe la sequenza, senza poter cancellare una chiamata già in corso. Il mutex del driver serializza gli accessi. La diagnostica estesa si ferma durante una prova della curva, il recupero e la sospensione. La pagina diagnostica non imposta il bit applicativo né utilizza i registri delle uscite fisiche.
+## Diagnostics
 
-### Campione della finestra e hwmon
+Run these checks to compare the installed module, the loaded module and the application's view of the hardware.
 
-`xmg_monitor` è in sola lettura. Una riga come `v1|balanced auto rw|2067 2055|idle|v1 cpu 422 1 0` raccoglie lo stato, i due giri in ordine, la prova e l’evento di ripristino. Il modulo legge la modalità prima e dopo i due contagiri, controlla il contesto di alimentazione e scarta coppie sopra 12.000 giri/min o raccolte in un secondo o più. Le letture WMI sono sequenziali. Un cambiamento che si annulla fra due letture può sfuggire. Il monitor non autorizza alcuna scrittura. `xmg_status` interroga sempre il controller.
+```sh
+dkms status
+modinfo xmg_e20
+cat /sys/module/xmg_e20/version
+xmg-control-center --diagnose
+```
 
-Il dispositivo `xmge20` pubblica `fan1_input`, `fan2_input`, `temp1_input` e `temp2_input` con le relative etichette. Le temperature CPU e GPU sono quelle filtrate dall’EC, in millesimi di grado Celsius. I campioni accettati vanno da 1 a 125 °C. Sul canale GPU il modulo verifica anche il bit GC6I e il contatore di mancate risposte prima e dopo il valore. Questi controlli non garantiscono la freschezza della sorgente. Nessuna interrogazione diretta della GPU. Le temperature hwmon sono sospese durante la prova di una curva o il recupero.
+A successful build does not guarantee that Secure Boot will allow the module to load. The version on disk can differ from the one in `/sys/module/xmg_e20/version`. Updating the helpers leaves the running module's checks in place until the next load.
 
-Coppia dei giri e temperature dispongono di una cache di un secondo, separata dai controlli dei comandi. Un errore di trasporto, una scrittura anche incerta, una modalità diversa rilevata in `xmg_status` o la sospensione invalidano i dati. Un campione hwmon privo di profilo non viene usato come campione della finestra.
+Control Center 0.6.3 and its helpers support modules 0.2.0, 0.2.1, 0.3.0 and 0.3.1. Fan curve release diagnostics first appeared in 0.2.1 and WMI statistics in 0.3.1.
 
-Per le verifiche offline eseguire `python3 -B -m unittest discover -s driver` dalla radice del progetto. Il test C compila il raccoglitore usato dal modulo con un lettore simulato, verifica la sequenza degli indirizzi, il formato dei valori, gli errori intermedi, i cambi concorrenti, il limite temporale e il mancato accesso durante il blocco.
+### WMI statistics
 
-## Comandi sperimentali
+`xmg_stats` returns a consistent, read-only snapshot. Counters start when the driver binds to the device and stay in RAM across suspend. Reading them issues no WMI transactions and leaves the counters unchanged. The read uses the driver's mutex and may wait for an operation in progress.
 
-L’attributo `xmg_curve_check` è accessibile in lettura. Controlla il contesto EC e restituisce `ready`, `ac`, `busy`, `balanced`, `limits`, `warm`, `sensor`, `layout` o `readonly`. I problemi di trasporto vengono restituiti come errori. Le letture sono distanziate di almeno tre secondi. Nessun risultato autorizza una scrittura successiva. L’app e il comando amministrativo confrontano anche le due limitazioni CPU pubblicate da Linux.
+| `v1` fields | What they measure |
+| --- | --- |
+| `reads`, `writes` | All attempted WMI transactions, including failed attempts. |
+| `errors` | Transport errors, invalid read responses and mismatched write echoes. Commands rejected before transmission and differences between expected values and readback are excluded. |
+| `wire_ns`, `wire_peak_ns` | Total and longest duration of individual WMI transactions, in nanoseconds. One request may involve several transactions. |
+| `locks`, `wait_ns`, `wait_peak_ns` | Number of mutex acquisitions, total wait time and longest wait, in nanoseconds. |
+| `retries`, `recoveries` | Watchdog retries after a failed fan curve release and the number of successful retries. These exclude the initial release attempt and manual requests. |
 
-Le scritture su `xmg_curve` e `xmg_bar_style` richiedono `controls=1` e `CAP_SYS_ADMIN`. La riga in ingresso ha lunghezza fissa e può essere terminata da LF. Il comando utente ammette solo parole complete o cifre esadecimali minuscole. I registri sono fissi nel modulo. Il firmware 1.18 del controller legge due byte e scrive il solo primo byte nel ramo esaminato del secondo banco. La richiesta conserva anche il byte adiacente. Ogni modifica richiede controllo del valore di partenza, risposta coerente e rilettura.
+The monotonic clock excludes time spent suspended. Read `xmg_curve_event` for the outcome of the latest trial.
 
-### Inattività della tastiera
+### Read-only EC attributes
 
-Sul modello verificato, solo l’amministratore può leggere `xmg_keyboard_idle`. Il campo `ticks` è il contatore a 16 bit di A722, con byte alto a 08A5, letto in ordine inverso rispetto alla coppia WMI. Il campo `index` proviene da 0826 e non misura la luminosità USB. Il contatore indica l’inattività, non il contenuto dei tasti. L’interfaccia grafica non lo interroga.
+These attributes appear on the WMI device bound to `xmg-e20`. They accept no user-supplied register addresses. During a fan curve trial or restoration, the fan field in `xmg_status` can report `curve`.
 
-L’attributo `xmg_keyboard_keepawake` indica la scelta del driver (`off` o `on`), la modalità `readonly` o un arresto per errore (`error`). Le richieste `on` e `off` richiedono `controls=1` e CAP_SYS_ADMIN. L’helper amministrativo e20-advanced accetta `keyboard:on` e `keyboard:off` e gestisce soltanto l’opzione `keyboard_keepawake=1` in `/etc/modprobe.d/xmg-e20-keyboard.conf`. Non sovrascrive una configurazione estranea. Il parametro non attiva alcun comando in modalità di sola lettura.
+#### `xmg_telemetry`
 
-Su alimentatore e senza controllo manuale delle ventole il driver controlla il contatore ogni 120 secondi. Fra 256 e 594 cicli, dopo una seconda lettura coerente, azzera solo il byte alto con una richiesta a indirizzo fisso. Verifica la risposta e rilegge la coppia. Non imposta il bit AP, non modifica la tabella delle ventole o l’indice di luminosità e non accende una luce spenta. Il timer può ripartire dal tempo residuo disabilitando l’opzione o scollegando l’alimentatore. Il lavoro viene interrotto per la sospensione e alla rimozione. Il controllo salta i campioni non utilizzabili. Una scrittura incerta ferma il lavoro fino a una nuova attivazione o al caricamento del modulo. Il parametro di avvio salvato non cambia per un errore a runtime.
+A single `v1` line reports raw status, ACIC, application and notification bits, PL1 and PL2, family and variant, temperatures, fan steps, requests, target, counters and both RPM readings.
 
-Il limite di 600 deriva dal codice EC 1.18. Il tempo effettivo dipende dalla cadenza dell’EC. Nessuna garanzia di continuità in caso di errori WMI, attività concomitante, sospensione o ritardi del sistema. Il dispositivo ITE comunica la luminosità separatamente. Dopo conferma del comando USB, `xmg_keyboard_hint` accetta `dark` per sospendere il controllo o `normal` per riprenderlo. Serve un timer già abilitato e senza errori. Il segnale rimane in RAM e viene dimenticato alla ripresa o quando si riconfigura il timer. Non cambia la luminosità. In assenza del segnale il driver non deduce lo spegnimento dall’indice EC.
+The driver performs up to 27 WMI operations on byte pairs. It discards the sample if it detects a change in project ID, state, power source or limits. Sequential reads can miss a change that reverses between samples. Raw limits and profile values, including B0, never authorize a command.
 
-Sotto 256 cicli basta una lettura del contatore. Un errore transitorio prima dell’invio permette due verifiche dopo 5 e 15 secondi, poi il controllo torna a 120 secondi. Una scrittura incerta o un formato inatteso interrompe il controllo. Dopo la ripresa la prima verifica è prevista dopo cinque secondi se il timer è abilitato.
+* `gpu_misses` reports the counter at `069D`. `gpu_skip` reports only bit 3 of `045B` (GC6I).
+* The EC filters temperature readings. The GPU path can retain the previous value, skip a read or substitute 32 when the counter reaches 10. The driver reads these indicators in sequence, so they provide clues about data quality without guaranteeing a fresh sample.
+* The second thermal path also reads `0620`, `0626`, `0874` and `087C`. The aggregate value at `045C` is the second byte of the read at `045B`. These fields do not affect consistency checks or command availability.
 
-### Prova Balanced
+#### `xmg_battery_info`
 
-* `xmg_curve` accetta `trial:` seguito da cinque byte esadecimali, uno per livello percentuale, oppure `restore`. In lettura indica `idle`, `active` seguito dai secondi residui e dai cinque livelli decimali, o `recovering`. Le prove sono circoscritte alla variante 1 o 2 delle famiglie 5B8F, 5B9F e 5BAF. Sono richiesti A0 o B0, byte adiacente 6C, limiti EC 35/60 W e alimentatore confermato da Linux e dal controller. Il controllo esclude aumento forzato, richiesta applicativa preesistente, segnalazioni di errore, valori aggiuntivi di potenza attivi, dati GPU mancanti o sospesi, CPU da 75 °C o GPU da 68 °C in su. Il driver controlla GC6I e il contatore delle mancate risposte prima e dopo il campione GPU, anche durante il controllo periodico. Le letture restano sequenziali.
-* I minimi dei cinque gradini sono 30, 30, 36, 45 e 60. Il massimo comune è 65. L’ordine è non decrescente. L’EC usa il doppio dell’indice visualizzato nei byte 0743 fino a 0747. I valori iniziali sono conservati in RAM. L’attivazione del bit 0 di 0741 avviene per ultima. Il firmware può allora deviare il tasto dei profili verso un evento applicativo. Per questo la prova è temporanea, con una scadenza nominale a 30 secondi e senza ripristino all’accesso.
-* Il lavoro differito del kernel ricontrolla lo stato a intervalli di circa un secondo più il tempo delle letture. Alla scadenza o con un controllo fallito, rilascia prima il bit applicativo e ripristina i dati di propria competenza. Un byte nel frattempo cambiato da un altro soggetto viene lasciato invariato. Con comunicazione incerta rimane `recovering` e il modulo riprova. Durante la prova e il recupero i profili, la barra e i campioni estesi sono bloccati. I due contagiri rimangono leggibili durante la prova attiva. Alla scadenza e durante il recupero, stato, monitor e letture hwmon restituiscono `EBUSY` per dare precedenza al rilascio. Restano leggibili `xmg_curve`, `xmg_curve_event` e `xmg_stats`. La sospensione richiede un ripristino riuscito, l’uscita tenta il ripristino fino a tre volte.
-* La scadenza non è una garanzia in tempo reale. Errori persistenti, arresti del kernel e altri gestori hardware possono impedire il ripristino. La selezione del tasto fisico può rimanere sospesa. Se manca conferma del ritorno in automatico evitare altri comandi e riavviare. Non caricare contemporaneamente un altro gestore del controller.
+This attribute returns XIF1, XIF2 and CYCN from the EC. It requires valid BPST and BSOK, checks the capacity pair twice and rejects missing or sentinel values. A sample takes up to nine reads. The app displays a CYCN value of 65535 as unavailable.
 
-### Ultimo rilascio della curva dalla 0.2.1
+#### `xmg_lightbar_info`
 
-`xmg_curve_event` è un attributo facoltativo di sola lettura. Espone in RAM il motivo del primo tentativo di rilascio, il momento in secondi dall’avvio inclusa la sospensione, il numero di tentativi e lo stato pendente. La lettura non esegue transazioni WMI. Il modulo non conserva uno storico. All’avvio del modulo e all’inizio di una nuova regolazione restituisce `v1 none`.
+This attribute distinguishes `off`, `fixed`, `sequence` and `conditional` using the existing light bar status read. The usual power and hardware support checks apply. The helpers continue to use `xmg_lightbar`.
 
-La riga `v1 gpu 3512 2 0` significa che il primo rilascio è stato richiesto al secondo 3512 per la soglia GPU, con due tentativi e nessun ripristino ancora pendente. Un ultimo campo pari a 1 indica il recupero in corso. Il numero di tentativi comprende il primo e satura al massimo del contatore. Un nuovo tentativo conserva causa e istante originali.
+#### Sampling limits
 
-| Valore | Significato |
-|---|---|
-| `expired`, `manual` | Scadenza nominale o richiesta esplicita di arresto |
-| `suspend`, `exit` | Sospensione o arresto del driver |
-| `cpu`, `gpu` | Limite termico rilevato dal controller |
-| `power`, `profile`, `limits` | Alimentatore assente, modalità incompatibile o limiti cambiati |
-| `sensor`, `table`, `guard` | Sensore indisponibile, tabella cambiata o altro requisito assente |
-| `comm`, `timeout`, `start` | Comunicazione fallita, verifica troppo lenta o attivazione non confermata |
+The driver allows one new `xmg_telemetry` read and one new `xmg_battery_info` read every three seconds. It checks elapsed time after each WMI call and stops the sequence at two seconds. A call already in progress can run longer.
 
-Il controllo finale include la verifica della tabella, una rilettura della modalità e la presenza dell’alimentatore. Con Balanced di avvio, il modulo rilegge la modalità anche dopo aver verificato i limiti. Ogni fase critica ha una finestra di due secondi. Il rilascio resta possibile a tempo scaduto e a batteria. Le letture sono sequenziali e una chiamata WMI già partita può durare più della finestra. Una verifica lenta può quindi interrompere o impedire una regolazione. L’esito segnala il rilascio dei dati ancora di competenza del modulo. I giri reali dipendono anche dai tempi e dall’isteresi del firmware.
+The driver mutex serializes access. Extended diagnostics pause during fan curve trials, recovery and suspend. The diagnostics page leaves the application bit untouched and never accesses the physical output registers.
 
-L’app 0.6.3 e i comandi locali riconoscono i moduli 0.2.0, 0.2.1, 0.3.0 e 0.3.1. La diagnostica del rilascio è disponibile dalla 0.2.1. Anche con il comando aggiornato, il vecchio modulo mantiene le proprie verifiche fino al successivo caricamento. La versione installata su disco può differire da quella mostrata da `/sys/module/xmg_e20/version`.
+### Window monitoring and hwmon
 
-La gestione di fabbrica rimane predefinita. Il preset Potenziata propone i valori 35, 40, 50, 60 e 65. Il grafico confronta separatamente le due richieste originali e avvisa se uno dei cinque punti è inferiore. Il firmware può mantenere le ventole in movimento anche al gradino zero. La regolazione rimane temporanea per tutti i preset, compreso quello personalizzato.
+The read-only `xmg_monitor` attribute combines status, both fan speeds in order, trial state and the last release event in one line.
 
-### Barra LED
+```text
+v1|balanced auto rw|2067 2055|idle|v1 cpu 422 1 0
+```
 
-`xmg_bar_style` restituisce `fixed`, `sequence`, `conditional` o `off` con i tre canali memorizzati in esadecimale. Accetta `rainbow` o `rgb:` con tre byte RGB, ciascuno da 0 a 36 e almeno uno positivo. Il comando accende la barra. Con la revisione 2, il driver seleziona l’effetto con il bit 7, azzera il solo bit 2 per accendere la luce e conserva i bit 0, 3 e 6 come letti. I rami condizionali o in transizione, segnalati dai bit 1, 4 e 5, restano esclusi. La lettura di controllo viene ripetuta prima di modificare ciascun canale. Per ogni modifica dello stile, il driver ricontrolla la rete dopo l’ultima lettura e applica una finestra di due secondi per byte. Il ripristino resta possibile a batteria. Il driver scrive prima i canali necessari e per ultimo il controllo. Su errore tenta di ripristinare i byte che risultano ancora di sua competenza. Non modifica il dispositivo USB della tastiera. Il solo interruttore rimane sul percorso precedente.
+The module reads the mode before and after the two tachometers and checks the power source. It discards the pair if either speed exceeds 12,000 RPM or collection takes one second or more. Sequential WMI reads can miss a change that reverses between reads. A monitor sample never authorizes a write. Reading `xmg_status` always queries the controller.
 
-Il nuovo attributo di sola lettura `xmg_bar_details` restituisce una riga v1 con il byte di controllo in esadecimale, un flag di compatibilità con il comando, il tipo di effetto e i tre valori RGB memorizzati. Il flag indica solo la compatibilità della modalità. Gli altri controlli di alimentazione, autorizzazione e stato del controller restano attivi.
+The `xmge20` hwmon device exposes `fan1_input`, `fan2_input`, `temp1_input` and `temp2_input` with labels. CPU and GPU temperatures come from the EC in thousandths of a degree Celsius. Accepted samples range from 1 to 125 °C. For the GPU, the module checks GC6I and the missed-response counter before and after the temperature read. These checks cannot guarantee freshness. The module never queries the GPU directly. Temperature reporting through hwmon pauses during a trial or recovery.
 
-Gli indirizzi 0748 fino a 074B e l’ordine dei canali sono coerenti con il [driver Uniwill di Linux](https://raw.githubusercontent.com/torvalds/linux/master/drivers/platform/x86/uniwill/uniwill-acpi.c). Il limite 36 è una scelta prudenziale per la prima prova su questo telaio. Il ramo arcobaleno usa la sequenza interna e una propria scala. Il riscontro visivo precedente riguarda l’interruttore acceso e spento. La fedeltà dei colori, la luminosità e i tempi reali richiedono il notebook.
+Fan speed pairs and temperatures have a one-second cache separate from command checks. A transport error, any write attempt with a possible effect, a mode change detected through `xmg_status` or suspend invalidates the cache. The window cannot use an hwmon sample that lacks a hardware profile.
 
-### Compilazione e verifiche
+## Experimental controls
 
-`driver/observe` è facoltativo, di sola lettura e condivide il trasporto WMI in `driver/e20/wmi_transport.h`. Conservare la disposizione delle due directory. Il pacchetto DKMS installa solo `xmg_e20`. I test C usano la logica di produzione con un trasporto simulato, compresi rifiuto delle richieste, letture interrotte, risposte perse dopo una scrittura e perdita dell’alimentatore. Queste prove non caricano moduli.
+The read-only `xmg_curve_check` attribute checks EC conditions and returns one of `ready`, `ac`, `busy`, `balanced`, `limits`, `warm`, `sensor`, `layout` or `readonly`. Transport failures surface as errors. Reads must be at least three seconds apart. Even `ready` grants no permission for a later write. The app and the administrator helper also compare the two CPU power limits reported by Linux.
 
-La suite Python compila anche `test_curves.c` con il controllo di profilo del modulo e il trasporto in RAM. Copre i due codici Balanced, le famiglie e le varianti ammesse, entrambi i sensori, il tempo di risposta, l’interferenza del tasto fisico e il recupero dopo errori ripetuti. Le prove usano valori sintetici e non richiedono privilegi amministrativi.
+Writing to `xmg_curve` or `xmg_bar_style` requires `controls=1` and `CAP_SYS_ADMIN`. Each command has a fixed length and may end with a line feed. The user-space helper accepts only complete keywords or lowercase hexadecimal digits. The module fixes the register addresses.
+
+On the tested path in the second register bank, EC firmware 1.18 reads two bytes and writes only the first. The request also preserves the adjacent byte. For every change the driver checks the original value, validates the response and reads the value back.
+
+### Keyboard idle timer
+
+Only administrators can read `xmg_keyboard_idle` on the tested model. The `ticks` field is the 16-bit inactivity counter used by firmware routine A722. Its high byte is at `08A5`, so the byte order is the reverse of the WMI pair. The counter tracks inactivity without recording keystrokes. The `index` field comes from `0826` and cannot tell you the USB keyboard's brightness. The GUI does not poll this attribute.
+
+`xmg_keyboard_keepawake` reports `on`, `off`, `readonly` or `error`. Changing it to `on` or `off` requires `controls=1` and `CAP_SYS_ADMIN`. The administrator helper `e20-advanced` accepts `keyboard:on` and `keyboard:off`. It manages only the `keyboard_keepawake=1` option in `/etc/modprobe.d/xmg-e20-keyboard.conf` and refuses to overwrite an unrelated configuration. In read-only mode the option issues no commands.
+
+When enabled on AC power with automatic fan control, the driver normally checks the counter every 120 seconds.
+
+1. Below 256 ticks, one read is enough. From 256 through 594 ticks, the driver checks the conditions again and confirms the counter before clearing only its high byte at a fixed address.
+2. It validates the response and reads the pair back. It leaves the AP bit, fan table and brightness index untouched. An unlit keyboard stays off.
+3. If a transient error occurs before transmission, the driver retries after 5 seconds and then after 15 seconds before returning to the 120-second interval. It skips unusable samples. An uncertain write or unexpected format stops the worker until you enable it again or reload the module. A runtime error leaves the saved boot option unchanged.
+
+The worker stops on suspend or module removal. If enabled, its first check after resume is scheduled five seconds later. Disabling the option or unplugging AC can let the firmware timer continue from its remaining time. EC 1.18 uses a limit of 600 ticks. The actual timeout depends on the EC clock. WMI errors, concurrent activity, suspend or system delays can interrupt keep-awake operation.
+
+The ITE device reports brightness separately. After a confirmed USB command, `xmg_keyboard_hint` accepts `dark` to pause checks or `normal` to resume them. The timer must already be enabled and free of errors. The hint stays in RAM until resume or timer reconfiguration. It never changes brightness. Without a hint, the driver does not infer that the keyboard is off from the EC index.
+
+### Balanced fan curve trial
+
+**Factory control is the default.** The editor tests a single five-point curve shared by both fans. Every preset, including Custom, has a nominal trial duration of 30 seconds. The app never reapplies a trial at sign-in.
+
+The **Enhanced** preset proposes 35%, 40%, 50%, 60% and 65%. The graph shows the two factory fan requests separately and flags any point below a factory request. The firmware may keep the fans spinning even at step zero.
+
+| Step | 1 | 2 | 3 | 4 | 5 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Minimum | 30% | 30% | 36% | 45% | 60% |
+| Maximum | 65% | 65% | 65% | 65% | 65% |
+
+Each level must be at least as high as the previous one. `xmg_curve` accepts `trial:` followed by five hexadecimal bytes, one per percentage level, or `restore`. A read returns `idle`, `active` followed by the remaining seconds and five decimal levels, or `recovering`.
+
+#### Conditions for starting a trial
+
+* The driver accepts only variants 1 and 2 of families `5B8F`, `5B9F` and `5BAF`. It requires mode `A0` or `B0`, adjacent byte `6C` and EC limits of 35 W and 60 W. Both Linux and the EC must report AC power.
+* The driver rejects forced fan boost, an existing application request, error flags, active secondary power limits and missing or suspended GPU readings. It also rejects a CPU temperature of 75 °C or higher or a GPU temperature of 68 °C or higher.
+* The driver checks GC6I and the missed-response counter before and after the GPU sample, including during periodic checks. Reads remain sequential.
+
+The EC stores twice the displayed level in bytes `0743` through `0747`. The driver saves the original values in RAM and sets bit 0 of `0741` last. While this bit is set, the firmware can redirect the physical profile button to an application event.
+
+#### Ending a trial and recovering from errors
+
+The kernel worker checks conditions about once a second, plus the time needed for reads. At expiry or on a failed check it clears the application bit first, then restores only the values it still controls. It leaves any byte changed by another writer alone. If communication is uncertain, the module stays in `recovering` and retries.
+
+* Profile changes, light bar commands and extended sampling are blocked during a trial and recovery. Both tachometers remain readable during an active trial.
+* At expiry and during recovery, status, monitor and hwmon reads return `EBUSY` to give restoration priority. You can still read `xmg_curve`, `xmg_curve_event` and `xmg_stats`.
+* Suspend requires a successful restore. On exit, the driver tries to restore the values up to three times.
+
+**The 30-second timeout is not a real-time guarantee.** Persistent errors, a kernel crash or another hardware manager can prevent restoration. The profile button may remain unavailable. If the driver cannot confirm the return to automatic fan control, stop issuing commands and reboot. Do not start another EC manager.
+
+### Last fan curve release
+
+Since 0.2.1 the optional read-only `xmg_curve_event` attribute records the first release reason, seconds since boot including suspend, the attempt count and whether restoration is pending. It keeps only the latest event in RAM. Reading it issues no WMI transactions. It returns `v1 none` when the module loads and when a new trial starts.
+
+For example, `v1 gpu 3512 2 0` means that the GPU temperature threshold triggered the first release attempt 3,512 seconds after boot. The driver made two attempts and no restoration is pending. A final `1` means recovery is still in progress. The count includes the first attempt and stops increasing at the counter's maximum. Retries preserve the original reason and timestamp.
+
+| Reason | Meaning |
+| --- | --- |
+| `expired`, `manual` | Nominal timeout or explicit stop request |
+| `suspend`, `exit` | System suspend or driver shutdown |
+| `cpu`, `gpu` | The EC reported a temperature at the CPU or GPU limit |
+| `power`, `profile`, `limits` | Loss of AC power, incompatible mode or changed power limits |
+| `sensor`, `table`, `guard` | Unavailable sensor, changed table or another unmet condition |
+| `comm`, `timeout`, `start` | Communication failure, slow check or unconfirmed activation |
+
+The final check verifies the table, reads the mode again and confirms AC power. For the startup Balanced code, the module also rereads the mode after checking the limits. Each critical phase has a two-second window. An in-flight WMI call can exceed that window, so a slow check may prevent or interrupt a trial. Release remains possible after the timeout and on battery power.
+
+A successful release means the driver relinquished the values it still controlled. Actual fan speeds also depend on firmware timing and hysteresis.
+
+### Front light bar
+
+Reading `xmg_bar_style` returns `fixed`, `sequence`, `conditional` or `off` followed by the three stored channels in hexadecimal. Writing `rainbow` or `rgb:` followed by three RGB bytes turns the bar on. Each channel must be between 0 and 36 in decimal, with at least one channel above zero. The separate on/off switch still uses `xmg_lightbar`. These commands leave the USB keyboard untouched.
+
+On revision 2, the driver selects the effect with bit 7, clears only bit 2 to turn the light on and preserves bits 0, 3 and 6. It rejects conditional or transitional states indicated by bits 1, 4 and 5.
+
+Before changing each channel, the driver rereads the control byte. It rechecks AC power after the final read and applies a two-second window per byte. It writes the required channels first and the control byte last. On failure it tries to restore only the bytes it still controls. Restoration remains possible on battery power.
+
+The read-only `xmg_bar_details` attribute returns a `v1` line with the control byte in hexadecimal, a command compatibility flag, the effect type and the three stored RGB values. The flag covers mode compatibility only. Power, permission and controller state checks still apply.
+
+Addresses `0748` through `074B` and the channel order match the [Linux Uniwill driver](https://raw.githubusercontent.com/torvalds/linux/master/drivers/platform/x86/uniwill/uniwill-acpi.c). The channel limit of 36 is a conservative choice for initial testing on this chassis. Rainbow mode uses the controller's internal sequence and its own scale. The visual check covered switching the bar on and off. Colour accuracy, brightness and timing still need verification on the laptop.
+
+## Build and offline tests
+
+Run the driver tests from the project root.
+
+```sh
+python3 -B -m unittest discover -s driver
+```
+
+The tests use synthetic data, require no administrator privileges and load no kernel modules. The C tests exercise production logic with simulated WMI transport. They cover rejected commands, interrupted reads, lost responses after a write and loss of AC power.
+
+The sampling test checks register order, value formatting, intermediate failures, concurrent changes, timing limits and blocked access. The Python suite also compiles `test_curves.c` with the module's profile checks and an in-memory transport. It covers both Balanced codes, supported families and variants, both sensors, response time, interference from the physical button and recovery after repeated errors.
+
+The optional read-only observer in `driver/observe` is for diagnostics only. It shares `driver/e20/wmi_transport.h` with the main driver, so keep both directories in their original relative positions. The DKMS package installs only `xmg_e20`.
