@@ -178,7 +178,7 @@ def inspect_tables(data, privileged=False):
                 raw = subprocess.check_output(["/usr/bin/sudo", "/usr/bin/head", "-c", str(limit + 1),
                                                "--", str(path)], timeout=90)
             except (OSError, subprocess.SubprocessError):
-                print("Access unavailable. Continuing without additional privileged reads.")
+                print("I could not read the extra firmware details. You can still run the tests.")
                 privileged = False
                 continue
         if len(raw) == row["size"]:
@@ -545,6 +545,7 @@ def ask(prompt, choices, default):
             return default
         if answer in choices:
             return answer
+        print("Please choose one of the options shown.")
 
 
 def yes(prompt):
@@ -607,14 +608,25 @@ def metrics(values, previous=None, elapsed=0):
     return results
 
 
+def countdown(label, seconds):
+    if sys.stdout.isatty():
+        print(f"\r  {label}  {seconds:>3}s remaining   ", end="", flush=True)
+
+
+def clear_countdown():
+    if sys.stdout.isatty():
+        print("\r" + " " * 56 + "\r", end="", flush=True)
+
+
 def long_observation(session, name, attempt, seconds):
     print(f"Watching temperatures, fan speeds and power for {seconds // 60} min. "
-          "Press Enter to finish early. No load is generated.", flush=True)
+          "Press Enter to end monitoring or Q then Enter to finish all tests.", flush=True)
     start = session.mark("monitor", name, attempt)
     paths = live_paths()
     points, last, last_time = [], None, 0
     now = time.monotonic()
     deadline = now + seconds
+    choice = None
     while True:
         values = sample(paths)
         stamp = time.monotonic()
@@ -624,9 +636,12 @@ def long_observation(session, name, attempt, seconds):
         remaining = deadline - stamp
         if remaining <= 0:
             break
-        if select.select([sys.stdin], [], [], min(5, remaining))[0]:
-            sys.stdin.readline()
+        countdown("Monitoring", int(remaining) + 1)
+        choice = step_input(min(5, remaining))
+        if choice is not None:
             break
+    clear_countdown()
+    print("  Monitoring complete.")
     end = session.mark("prompt")
     ranges = {}
     for point in points:
@@ -634,18 +649,68 @@ def long_observation(session, name, attempt, seconds):
             stats = ranges.setdefault(key, {"min": value, "max": value})
             stats.update(min=min(stats["min"], value), max=max(stats["max"], value))
     return {"duration_ms": end[1] - start[1], "notifications": end[0] - start[0],
-            "samples": points, "ranges": ranges}
+            "samples": points, "ranges": ranges, "finish_tests": choice == "q"}
+
+
+# Prefer the E20 driver's confirmed mode over the separate Linux platform policy.
+def profile_key(values):
+    if profile_value(values, "e20.xmg_status"):
+        return "e20.xmg_status"
+    if profile_value(values, "acpi.platform_profile"):
+        return "acpi.platform_profile"
+    choices = [k for k in values if re.fullmatch(r"platform-profile-?\d+\.profile", k)]
+    return choices[0] if len(choices) == 1 else None
+
+
+def profile_value(values, key):
+    raw = values.get(key) or ""
+    if key == "e20.xmg_status":
+        match = re.fullmatch(r"(balanced|enthusiast|overboost) (auto|boost|external|curve) (rw|ro)", raw)
+        return match[1].title() if match else None
+    if key and re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", raw):
+        return raw.replace("-", " ").replace("_", " ").title()
+    return None
+
+
+def step_input(seconds):
+    if not select.select([sys.stdin], [], [], seconds)[0]:
+        return None
+    line = sys.stdin.readline()
+    return line.strip().lower() if line else "q"
+
+
+def visual_prompt(name, attempt):
+    question = next(row[3] for row in STEPS if row[0] == name)
+    print("  " + question)
+    choices = {"1": "y", "y": "y", "2": "n", "n": "n", "3": "unsure", "unsure": "unsure"}
+    if name == "profile" and attempt > 1:
+        choices["4"] = "returned"
+        print("  [1] Yes, a different profile   [2] No change")
+        print("  [3] Not sure                   [4] Back at the starting profile")
+    else:
+        print("  [1] Yes   [2] No   [3] Not sure")
+    print("  Type a number and press Enter. S skips this test. Q finishes.", flush=True)
+    return choices
 
 
 def observe(session, action, name, attempt):
     resume = name == "resume"
-    print("Recording a baseline. Wait for the instruction.", flush=True)
     baseline = session.mark("before", name, attempt)
-    if session.monitor.sock:
-        time.sleep(2)
+    print("  Please wait for the next instruction.", flush=True)
     paths, _ = sensors()
     fast = fast_paths(paths)
+    if session.monitor.sock and name != "idle":
+        for sec in (2, 1):
+            countdown("Getting ready", sec)
+            time.sleep(1)
+        clear_countdown()
     before = sample(paths)
+    key = profile_key(before) if name == "profile" else None
+    initial = profile_value(before, key)
+    if initial:
+        print(f"  Current {'XMG' if key == 'e20.xmg_status' else 'platform'} profile: {initial}")
+        if key in paths:
+            fast[key] = paths[key]
     active = session.mark("action", name, attempt)
     cursor = active[0]
     start = time.monotonic()
@@ -663,28 +728,60 @@ def observe(session, action, name, attempt):
             log.append({"ms": round(1000 * (time.monotonic() - start)),
                         "changes": delta, "events": notes[:64], "events_truncated": len(notes) > 64})
 
-    # Active time excludes sleep. Acknowledgement is independent of observed hardware changes.
-    print(action, "Press Enter when done. Type s then Enter to discard this step.", flush=True)
-    timeout = 120 if resume else 45
+    print("  " + action, flush=True)
+    idle = name == "idle"
+    answer = None
+    choices = None
+    candidate = None
+    detected = False
+    if initial:
+        print("  Waiting for a change. No need to press Enter. S skips, Q finishes.", flush=True)
+    elif not idle:
+        choices = visual_prompt(name, attempt)
+    timeout = 5 if idle else (180 if resume else 90)
     last_full = start
-    while time.monotonic() - start < timeout:
-        if select.select([sys.stdin], [], [], 0.5)[0]:
-            line = sys.stdin.readline()
-            if not line or line.strip().lower() == "s":
-                return {"status": "discarded"}
-            break
-        if time.monotonic() - last_full >= 4:
+    while True:
+        elapsed = time.monotonic() - start
+        if initial and choices is None and elapsed >= 10:
+            clear_countdown()
+            print("  I could not confirm a change. Do not press the button again.")
+            choices = visual_prompt(name, attempt)
+        if elapsed >= timeout:
+            clear_countdown()
+            if idle:
+                break
+            return {"status": "timed out"}
+        if idle or choices is None:
+            countdown("Measuring" if idle else "Watching the profile",
+                      max(1, (5 if idle else 10) - int(elapsed)))
+        choice = step_input(min(0.5, timeout - elapsed))
+        if choice in ("s", "q"):
+            clear_countdown()
+            return {"status": "quit" if choice == "q" else "discarded"}
+        if choice is not None and choices is not None:
+            if choice in choices:
+                answer = choices[choice]
+                break
+            print("  Choose a number above, S to skip or Q to finish.", flush=True)
+        if time.monotonic() - last_full >= 4 and not idle:
             capture(sample(paths))
             last_full = time.monotonic()
         else:
             capture(previous | sample(fast))
-    else:
-        return {"status": "timed out"}
+        if initial and choices is None:
+            now = profile_value(previous, key)
+            if now and now != initial and now == candidate:
+                detected = True
+                clear_countdown()
+                break
+            candidate = now
     acknowledged = time.monotonic() - start
     settling = session.mark("after", name, attempt)
-    for _ in range(5):
-        capture(previous | sample(fast))
-        time.sleep(0.5)
+    if not idle:
+        print("  Checking the result...", flush=True)
+        for _ in range(5):
+            capture(previous | sample(fast))
+            time.sleep(0.5)
     after = sample(sensors()[0])
     end = session.mark("prompt")
     capture(after, end[0])
@@ -692,87 +789,179 @@ def observe(session, action, name, attempt):
     elapsed = time.monotonic() - start
     slept = time.clock_gettime(time.CLOCK_BOOTTIME) - boot - elapsed
     changed = sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
-    print(f"{len(changed)} changed readings.")
-    if session.monitor.status == "listening":
-        print("ACPI notifications (before / action / after):",
-              " / ".join(str(stats[k]["count"]) for k in ("before", "action", "after")))
-    if resume:
-        print(f"Estimated time asleep: {max(0, round(slept))} seconds.")
-    return {"status": "completed", "before": before, "after": after, "timeline": log,
-            "acpi": stats,
-            "changed": changed, "acknowledged_ms": round(acknowledged * 1000),
-            "active_ms": round(elapsed * 1000), "sleep_ms": max(0, round(slept * 1000))}
+    result = {"status": "completed", "before": before, "after": after, "timeline": log,
+              "acpi": stats, "changed": changed, "acknowledged_ms": round(acknowledged * 1000),
+              "active_ms": round(elapsed * 1000), "sleep_ms": max(0, round(slept * 1000))}
+    if initial:
+        final = profile_value(after, key)
+        result["profile"] = {"source": key, "before": initial, "after": final}
+        if detected and final != candidate:
+            print("  The reading did not stay stable. Do not press the button again.")
+            options = visual_prompt(name, attempt)
+            reply = ask("  Choice [3] ", (*options, "s", "q"), "3")
+            if reply in ("s", "q"):
+                return {"status": "quit" if reply == "q" else "discarded"}
+            answer = options[reply]
+        if detected and final == candidate:
+            print(f"  Profile changed from {initial} to {final}.")
+    if answer is not None:
+        result["user_observation"] = "y" if answer == "returned" else answer
+        if answer == "returned":
+            result["reported_return"] = True
+    result["outcome"] = "completed" if idle or answer in (None, "y", "returned") else "inconclusive"
+    if resume and result["sleep_ms"] < 1000:
+        result["outcome"] = "inconclusive"
+    return result
 
 
-# Test names and observations are fixed. No free text, keystrokes or exact timestamps.
+# Only predefined observations are saved. No typed text enters the report.
 STEPS = [
-    ("idle", "Idle reference", "Leave the notebook idle for about five seconds.", None),
-    ("profile", "Performance button", "Press the hardware profile button once. Wait for the indicator.",
-     "Did the profile indicator change?"),
-    ("keyboard_down", "Keyboard brightness down", "Lower keyboard brightness by one step using the laptop keys.",
-     "Did the keyboard get dimmer?"),
-    ("keyboard_up", "Keyboard brightness up", "Raise keyboard brightness by one step using the laptop keys.",
-     "Did the keyboard get brighter?"),
-    ("keyboard_off", "Keyboard lighting off", "Use the normal keyboard shortcut to switch off the lighting.",
-     "Did the keyboard lighting switch off?"),
-    ("keyboard_on", "Keyboard lighting on", "Use the normal shortcut to restore the previous brightness.",
-     "Did the keyboard lighting return?"),
-    ("bar", "Light bar", "Use the dedicated light bar switch if available.",
-     "Did the light bar change?"),
-    ("display", "Display brightness", "Change display brightness by one step using the laptop keys.",
-     "Did display brightness change?"),
-    ("ac", "Battery operation", "Disconnect AC power only if the battery is charged and healthy.",
-     "Did the laptop switch to battery?"),
-    ("reconnect", "AC power", "Reconnect the power adapter.", "Did AC power return?"),
-    ("special", "Other special button", "Press a dedicated laptop function button once. Avoid power and sleep.",
+    ("idle", "Idle measurement", "Leave the laptop alone for five seconds. This step ends automatically.", None),
+    ("profile", "Performance profiles", "Press the performance button ONCE. Watch the screen or the mode light.",
+     "Did the performance mode change?"),
+    ("keyboard_down", "Keyboard brightness", "Use the keyboard lighting shortcut to lower the brightness one step.",
+     "Did the keys get dimmer?"),
+    ("keyboard_up", "Restore keyboard brightness", "Raise the keyboard brightness back to its starting level.",
+     "Did the keys return to their previous brightness?"),
+    ("keyboard_off", "Keyboard light off", "Use the usual shortcut to turn the keyboard lighting off.",
+     "Did the keys go dark?"),
+    ("keyboard_on", "Keyboard light on", "Use the usual shortcut to turn the keyboard lighting back on.",
+     "Did the keys light up?"),
+    ("bar", "Front light bar", "If your laptop has a light strip along the front edge, use its switch once.",
+     "Did the light strip change?"),
+    ("display", "Screen brightness", "Use a screen brightness key to change the brightness one step.",
+     "Did the screen brightness change?"),
+    ("ac", "Battery power", "Unplug the charger. Look at the battery icon.",
+     "Is the laptop running on battery power?"),
+    ("reconnect", "Restore AC power", "Plug the charger back in. Look at the battery icon.",
+     "Does the laptop show that the charger is connected?"),
+    ("special", "Extra button", "Try another dedicated laptop button once. Avoid power and sleep buttons.",
      "Did an indicator or setting change?"),
-    ("resume", "Suspend and resume", "Note keyboard lighting. Suspend via the desktop, then wake the laptop.",
-     "Did keyboard lighting return to its previous state?"),
+    ("resume", "Sleep and wake", "Note the keyboard lighting. Choose Sleep from the desktop, then wake the laptop.",
+     "Did the keyboard lighting return to its previous state?"),
 ]
 
+GROUP = {"keyboard_down": "keyboard", "keyboard_up": "keyboard",
+         "keyboard_off": "keyboard", "keyboard_on": "keyboard", "reconnect": "ac"}
 RESTORE = {
-    "profile": "Use the profile button to restore the original mode.",
-    "keyboard_down": "Use the brightness keys to restore the original level.",
-    "keyboard_up": "Use the brightness keys to restore the original level.",
-    "keyboard_off": "Restore the original keyboard lighting.",
-    "keyboard_on": "Restore the original keyboard lighting.",
-    "bar": "Restore the original light bar state.",
-    "display": "Restore the original display brightness.",
-    "ac": "Reconnect the power adapter.",
-    "special": "Restore any setting changed by the special button.",
+    "profile": "If the profile changed, use the performance button to restore it.",
+    "keyboard": "Restore your original keyboard lighting.",
+    "bar": "Restore the original light bar setting.",
+    "display": "Restore your original screen brightness.",
+    "ac": "Make sure the charger is connected.",
+    "special": "Undo any change made by the extra button.",
 }
+PAIR = {"keyboard_up": "keyboard_down", "keyboard_on": "keyboard_off", "reconnect": "ac"}
+
+
+def setting(group, values, details):
+    """Only compare readings from the same control and source."""
+    if group == "profile":
+        key = profile_key(values)
+        value = profile_value(values, key)
+        return (key, value) if value else None
+    if group == "bar":
+        state = values.get("e20.xmg_lightbar")
+        return ("e20.xmg_lightbar", state) if state in ("on", "off") else None
+    if group == "ac":
+        keys = [k + ".online" for k, item in details.items()
+                if isinstance(item, dict) and item.get("type") == "Mains"]
+    elif group in ("display", "keyboard"):
+        keys = [k for k in values if k.startswith(group) and k.endswith(".brightness")]
+    else:
+        return None
+    if len(keys) == 1 and (values.get(keys[0]) or "").isdecimal():
+        return keys[0], values[keys[0]]
+    return None
+
+
+def check_restoration(data, originals):
+    if not originals:
+        return
+    paths, details = sensors()
+    current = sample(paths)
+    checks = data["restoration"] = {}
+    print("\nCheck your original settings")
+    for group, original in originals.items():
+        result = setting(group, current, details)
+        if original and result and result[0] == original[0]:
+            matched = result == original
+            checks[group] = {"status": "restored" if matched else "different",
+                             "initial": original[1], "current": result[1]}
+            if matched:
+                print(f"  {group.title()} reading matches the starting value ({original[1]}).")
+            else:
+                print(f"  {group.title()}: started at {original[1]}, now {result[1]}. {RESTORE[group]}")
+        else:
+            checks[group] = {"status": "unverified"}
+            print("  Please check manually. " + RESTORE[group])
+
+
+def ready_test(name):
+    if name == "profile":
+        print("  Look for a dedicated button that changes performance modes, often near the power button.")
+        print("  Do not press the power button. Is there a separate performance button?")
+        return ask("  [1] Yes   [2] No   [3] Not sure   [Q] Finish   (Enter to skip) ",
+                   ("1", "2", "3", "y", "n", "s", "q"), "3")
+    if name == "ac":
+        print("  Only try this with a healthy, charged battery and the charger connected.")
+        return ask("  Ready to test battery power? [Y] Yes   [Enter] Skip   [Q] Finish ",
+                   ("y", "s", "q"), "s")
+    if name == "resume":
+        print("  Save your work. Skip this test if your laptop has trouble waking.")
+        return ask("  Ready to test sleep? [Y] Yes   [Enter] Skip   [Q] Finish ",
+                   ("y", "s", "q"), "s")
+    return "y"
+
+
+def monitor_window(session, name, attempt, result):
+    print("  Optional: watch cooling and power at this setting without adding load.")
+    minutes = ask("  Minutes [2 / 5 / 10]   [Enter] Skip   [Q] Finish ", ("2", "5", "10", "s", "q"), "s")
+    if minutes in ("s", "q"):
+        return minutes
+    result["monitoring"] = long_observation(session, name, attempt, 60 * int(minutes))
+    if result["monitoring"]["finish_tests"]:
+        return "q"
 
 
 def guided(data, session):
-    print("Optional tests. Skip unavailable controls. Save your work first.\n"
-          "Use only the normal laptop controls. No stress test is required.\n"
-          "Start on AC. Remember the original settings and restore them after each test.")
+    print("\nSave your work. Start with the charger connected. Remember your settings.")
+    print("Use only controls you recognise. Type S then Enter to skip, or Q then Enter to finish and save.")
     if not session.monitor.sock:
-        print("Sensor observations still work. Linux genl and ACPI multicast access enable event tracking.")
-    pending = set()
+        print("Some laptop notifications are unavailable. The other tests still work.")
+    extended = data.get("mode") == "extended"
+    steps = [step for step in STEPS if extended or step[0] != "resume"]
+    originals = {}
+    completed = set()
     try:
-        for name, title, action, question in STEPS:
-            extended = data.get("mode") == "extended"
-            if name == "resume" and not extended:
+        for index, (name, title, action, _) in enumerate(steps, 1):
+            print(f"\n[{index}/{len(steps)}] {title}")
+            if name in PAIR and PAIR[name] not in completed:
+                print("  Skipped because the previous action was skipped or had no effect.")
+                data["tests"].append({"test": name, "status": "skipped"})
                 continue
-            if name == "profile":
-                print("Repeat for the complete profile cycle if possible. Stop when the initial profile returns.")
-            if name == "reconnect" and "ac" not in pending:
-                continue
-            if name == "resume":
-                print("Save all work. Skip suspend if your laptop has trouble waking.")
             if name == "ac":
-                print("Skip if already on battery, charging is unreliable or the battery is low.")
+                supply = setting("ac", data.get("baseline", {}), data.get("interfaces", {}))
+                if supply and supply[1] == "0":
+                    print("  Skipped. The charger was already disconnected at the start.")
+                    data["tests"].append({"test": name, "status": "skipped"})
+                    continue
+            choice = ready_test(name)
+            if choice == "q":
+                break
+            if choice not in ("1", "y"):
+                print("  Skipped.")
+                data["tests"].append({"test": name, "status": "skipped"})
+                continue
+            group = GROUP.get(name, name)
+            if name == "profile":
+                print("  Remember your starting profile. Stop when you return to it (up to three presses).")
+            if group in RESTORE and group not in originals:
+                # A reminder is still needed if the user interrupts after touching a control.
+                originals[group] = None
             for attempt in range(1, 4):
-                choice = ask(f"{title} ({attempt}) [r]un / [s]kip / [q]uit tests [s] ", ("r", "s", "q"), "s")
-                if choice != "r":
-                    if attempt == 1:
-                        data["tests"].append({"test": name, "status": "skipped"})
-                    if choice == "q":
-                        return
-                    break
-                if name in RESTORE:
-                    pending.add(name)
+                if name == "profile":
+                    print(f"  Profile check {attempt} of up to 3")
                 first = session.mark("prompt")[0]
                 try:
                     result = observe(session, action, name, attempt)
@@ -783,29 +972,79 @@ def guided(data, session):
                 if result["status"] != "completed":
                     session.mark("prompt")
                     session.discard(first)
+                    if result["status"] == "quit":
+                        return
+                    result["status"] = "skipped" if result["status"] == "discarded" else "timed out"
+                    result.update(test=name, attempt=attempt)
+                    data["tests"].append(result)
+                    print("  Skipped." if result["status"] == "skipped" else "  No answer in time. Moving on.")
+                    break
                 result.update(test=name, attempt=attempt)
                 data["tests"].append(result)
-                if result["status"] == "completed" and question:
-                    answer = ask(question + " [y/n/unsure] ", ("y", "n", "unsure"), "unsure")
-                    result["user_observation"] = answer
-                if extended and result["status"] == "completed" and name in ("idle", "profile"):
-                    duration = ask("Monitor this state for [2], [5] or [10] minutes, or [s]kip [s] ",
-                                   ("2", "5", "10", "s"), "s")
-                    if duration != "s":
-                        result["monitoring"] = long_observation(session, name, attempt, 60 * int(duration))
-                if name != "profile" or attempt == 3 or not yes("Record another profile button press?"):
+                if name not in ("keyboard_down", "keyboard_off") or result.get("user_observation") != "n":
+                    completed.add(name)
+                if group in RESTORE and originals[group] is None:
+                    originals[group] = setting(group, result["before"], data.get("interfaces", {}))
+                if result["outcome"] == "completed":
+                    print("  Done.")
+                else:
+                    print("  No clear result. Your observation was saved.")
+                if extended and name in ("idle", "profile"):
+                    if monitor_window(session, name, attempt, result) == "q":
+                        return
+                if name != "profile":
                     break
-            if name in ("profile", "bar", "display") and name in pending:
-                print(RESTORE[name])
-            if name == "keyboard_up" and pending.intersection(("keyboard_down", "keyboard_up")):
-                print(RESTORE[name])
-            if name == "reconnect" and "ac" in pending:
-                print("Check that AC power is connected before continuing.")
+                initial = originals["profile"]
+                current = setting("profile", result["after"], {})
+                automatic_return = (initial and current == initial and attempt > 1
+                                    and "user_observation" not in result)
+                if result.get("reported_return") or automatic_return:
+                    print("  Back at the starting profile. No more presses needed.")
+                    break
+                if result["outcome"] != "completed":
+                    break
+                if attempt < 3:
+                    print("  One change recorded. Wait for the next instruction.")
+            if name not in completed and result["status"] == "skipped" and originals.get(group) is None:
+                if not any(GROUP.get(step, step) == group for step in completed):
+                    originals.pop(group, None)
+            if group not in originals or name in ("keyboard_down", "keyboard_off", "ac"):
+                continue
+            current = setting(group, result.get("after", {}), data.get("interfaces", {}))
+            if result.get("reported_return"):
+                continue
+            if originals[group] and current == originals[group] and not (
+                    name == "profile" and result.get("user_observation") == "y"):
+                continue
+            if name in ("reconnect", "keyboard_on", "keyboard_up") and result.get("user_observation") == "y" and not current:
+                continue
+            print("  " + RESTORE[group])
+            if ask("  [Enter] Continue   [Q] Finish ", ("", "q", "s"), "") == "q":
+                return
     finally:
-        if pending:
-            print("Before leaving, check the following:")
-            for reminder in dict.fromkeys(RESTORE[k] for k in RESTORE if k in pending):
-                print(" *", reminder)
+        clear_countdown()
+        check_restoration(data, originals)
+
+
+def outcomes(data):
+    groups = {"completed": [], "skipped": [], "inconclusive": []}
+    titles = {step[0]: step[1] for step in STEPS}
+    for result in data["tests"]:
+        name = result["test"]
+        label = titles.get(name, name)
+        if name == "profile" and "attempt" in result:
+            label += f" ({result['attempt']})"
+        outcome = result.get("outcome", result["status"])
+        groups[outcome if outcome in groups else "inconclusive"].append(label)
+    return groups
+
+
+def print_results(data):
+    if not data["tests"]:
+        return
+    print("\nTest summary")
+    for name, items in outcomes(data).items():
+        print(f"  {name.title()} ({len(items)}): " + (", ".join(items) or "None"))
 
 
 def assessment(data):
@@ -854,7 +1093,7 @@ def summary(data):
         stats = data["acpi_session"]
         report.insert(-2, f"Session notifications in acpi-events.json: {stats['recorded']} recorded, {stats['dropped']} dropped")
     for row in data["tests"]:
-        report.append(f"{row['test']}: {row['status']}")
+        report.append(f"{row['test']}: {row.get('outcome', row['status'])}")
         if row["status"] == "completed":
             stats = row["acpi"]
             if data["event_monitor"] == "listening":
@@ -885,6 +1124,12 @@ def summary(data):
             if info[key]:
                 report.append(key.replace("_", " ").capitalize() + ": " + ", ".join(info[key]))
         report.append("Matching fields do not establish driver compatibility. ACPI candidates are unverified.")
+    if data["tests"]:
+        report += ["", "Test summary"]
+        for category, items in outcomes(data).items():
+            report.append(f"{category.title()} ({len(items)}): " + (", ".join(items) or "None"))
+    for name, result in data.get("restoration", {}).items():
+        report.append(f"Starting setting for {name}: {result['status']}")
     report += ["", "See report.json for sensor data, relative times and notifications.",
                "Missing fields or null values mean unavailable. A notification alone cannot identify a mode.",
                "Readings can change for unrelated reasons. No driver compatibility is implied."]
@@ -916,6 +1161,7 @@ def save(data, parent, acpi):
     metadata = {"diagnostic_version": VERSION, "mode": data["mode"]}
     data.update(metadata)
     data["assessment"] = assessment(data)
+    data["test_summary"] = outcomes(data)
     acpi = {**acpi, **metadata}
     privacy_check(data)
     privacy_check(acpi)
@@ -936,18 +1182,18 @@ def mode_menu():
     model = read(SYS / "class/dmi/id/product_name") or "Unknown model"
     print(f"\n{model} | Linux {kernel()['version'] or ''}\n"
           "\n[1] Basic       Hardware inventory only (about 30 seconds)"
-          "\n[2] Advanced    Inventory, ACPI and HID analysis, guided tests (5 to 10 min)"
-          "\n[3] Extended    Advanced plus monitoring and suspend/resume (15 to 30 min)"
+          "\n[2] Advanced    Hardware details and guided tests (5 to 10 min)"
+          "\n[3] Extended    Longer monitoring and a sleep test (15 to 30 min)"
           "\n[0] Exit\n"
           "\nAdvanced is recommended. Times depend on the tests you choose.")
-    choice = ask("Your choice [2] ", ("0", "1", "2", "3"), "2")
+    choice = ask("Type a number or press Enter for Advanced: ", ("0", "1", "2", "3"), "2")
     return None if choice == "0" else MODES[int(choice) - 1]
 
 
 def report_menu(data):
     print("\nA report helps me assess compatibility. It does not guarantee support.")
     while True:
-        print("\n[1] View report    [2] Open GitHub support request    [3] Exit")
+        print("\n[1] View technical report    [2] Open a GitHub issue    [3] Exit")
         option = ask("Your choice [3] ", ("1", "2", "3"), "3")
         if option == "3":
             return
@@ -983,23 +1229,31 @@ def main():
     mode = "basic" if args.inventory_only else args.mode or mode_menu()
     if not mode:
         return
-    print(f"\n{mode.title()} | Collecting hardware details and ACPI notifications...", flush=True)
+    print(f"\n{mode.title()} | Checking your laptop. No action needed...", flush=True)
     data = None
     session = EventSession()
     try:
         data = inventory(mode)
         session.mark("prompt")
         data["event_monitor"] = session.monitor.status
-        print(summary(data).split("Guided observations")[0])
+        print("Hardware information collected.")
         if mode != "basic":
             tables = data["acpi_tables"]
             restricted = any(not row["sha256"] for row in tables.values())
-            privileged = restricted and yes(
-                "Allow sudo to read DSDT/SSDT tables for offline analysis? Raw tables stay in memory.")
+            privileged = False
+            if restricted:
+                print("\nOptional firmware check\n"
+                      "This helps identify how your laptop controls power, lighting and cooling.\n"
+                      "Linux may ask for your password to read protected information.\n"
+                      "Nothing is changed. The raw firmware tables stay in memory.")
+                privileged = yes("Allow this read-only check? Press Enter to skip.")
             inspect_tables(tables, privileged)
-            scanned = sum(row.get("status") == "scanned" for row in tables.values())
-            print(f"ACPI structural scan: {scanned} of {len(tables)} tables available.")
-            if yes("Run the optional guided hardware tests?"):
+            if any(row.get("status") == "scanned" for row in tables.values()):
+                print("Available firmware details recorded.")
+            print("\nGuided tests\n"
+                  "You will try the profile button, lighting and other laptop controls.\n"
+                  "You can skip any test. The first step is automatic.")
+            if yes("Start the guided tests? Press Enter to save the report without tests."):
                 guided(data, session)
     except KeyboardInterrupt:
         if data is None:
@@ -1011,7 +1265,8 @@ def main():
     data["event_monitor"] = acpi["status"]
     data["acpi_session"] = {"recorded": len(acpi["events"]), "dropped": acpi["dropped"]}
     archive = save(data, args.output, acpi)
-    print(f"Local report: {archive}\nReview summary.txt, report.json and acpi-events.json before sharing.")
+    print_results(data)
+    print(f"\nReport saved on this laptop\n{archive}\nReview the three files before sharing. Nothing has been sent.")
     if not args.inventory_only:
         report_menu(data)
 

@@ -112,40 +112,117 @@ class DiagnosticTests(unittest.TestCase):
         self.assertFalse(list(d.events(message(b"private", b"secret", 0xDEADBEEF), 32)))
         self.assertEqual(list(d.events(message(b"wmi", b"private"), 32)), [{"class": "wmi", "notification": "D2"}])
 
-    def test_guided_observation(self):
+    def offline_session(self):
         monitor = self.enterContext(patch.object(d, "Monitor")).return_value
-        monitor.status = "listening"
+        monitor.sock = None
+        monitor.status = "unavailable"
         monitor.poll.return_value = []
-        self.enterContext(patch.object(d.select, "select", return_value=([1], [], [])))
         self.enterContext(patch.object(d.time, "sleep"))
-        self.enterContext(patch.object(d.sys, "stdin", io.StringIO("private-value\n")))
-        self.enterContext(patch("builtins.input", side_effect=["s", "r", "y", "n", "q"]))
-        self.enterContext(patch.object(d, "sample", side_effect=[{"acpi": "balanced"}] + [{"acpi": "performance"}] * 6))
-        data = {"tests": []}
         session = d.EventSession()
-        try:
+        self.addCleanup(session.finish)
+        return session
+
+    def test_idle_ends_automatically(self):
+        session = self.offline_session()
+        clock = [0.0]
+        def wait(seconds):
+            clock[0] += seconds
+        with patch.object(d.time, "monotonic", side_effect=lambda: clock[0]), \
+                patch.object(d, "step_input", side_effect=wait), patch("builtins.input", side_effect=AssertionError):
+            row = d.observe(session, "Wait", "idle", 1)
+        self.assertEqual(row["acknowledged_ms"], 5000)
+        self.assertEqual(row["outcome"], "completed")
+        self.assertNotIn("user_observation", row)
+
+    def test_profile_requires_stable_readings(self):
+        session = self.offline_session()
+        key = "e20.xmg_status"
+        before = {key: "balanced auto rw", "acpi.platform_profile": "performance"}
+        after = {key: "enthusiast auto rw"}
+        readings = [before, after, before] + [after] * 8
+        with patch.object(d, "sample", side_effect=readings), \
+                patch.object(d, "step_input", side_effect=[None] * 4) as wait:
+            row = d.observe(session, "Press once", "profile", 1)
+        self.assertEqual(wait.call_count, 4)
+        self.assertEqual(row["profile"], {"source": key, "before": "Balanced", "after": "Enthusiast"})
+        self.assertNotIn("user_observation", row)
+        self.assertIn("Profile changed from Balanced to Enthusiast", d.sys.stdout.getvalue())
+        self.assertNotIn("Did the performance mode change?", d.sys.stdout.getvalue())
+
+    def test_transient_profile_requires_visual_answer(self):
+        session = self.offline_session()
+        before = {"acpi.platform_profile": "balanced"}
+        after = {"acpi.platform_profile": "performance"}
+        with patch.object(d, "sample", side_effect=[before] + [after] * 7 + [before]), \
+                patch.object(d, "step_input", side_effect=[None, None]), patch("builtins.input", return_value="3"):
+            row = d.observe(session, "Press once", "profile", 1)
+        self.assertEqual(row["outcome"], "inconclusive")
+        self.assertIn("did not stay stable", d.sys.stdout.getvalue())
+        self.assertNotIn("Profile changed", d.sys.stdout.getvalue())
+
+    def test_unrelated_changes_trigger_visual_fallback(self):
+        session = self.offline_session()
+        clock = [0.0]
+        def wait(seconds):
+            clock[0] += seconds
+            if clock[0] > 10:
+                return "3"
+        def sample(paths):
+            return {"platform-profile-0.profile": "balanced", "fan": str(clock[0])}
+        with patch.object(d.time, "monotonic", side_effect=lambda: clock[0]), \
+                patch.object(d, "step_input", side_effect=wait), patch.object(d, "sample", side_effect=sample):
+            row = d.observe(session, "Press once", "profile", 1)
+        self.assertEqual(row["user_observation"], "unsure")
+        self.assertEqual(row["outcome"], "inconclusive")
+        self.assertIn("Do not press the button again", d.sys.stdout.getvalue())
+
+    def test_cycle_stops_when_starting_profile_returns(self):
+        session = self.offline_session()
+        start = {"acpi.platform_profile": "balanced"}
+        next_mode = {"acpi.platform_profile": "performance"}
+        steps = [{"status": "discarded"},
+                 {"status": "completed", "before": start, "after": next_mode, "outcome": "completed"},
+                 {"status": "completed", "before": next_mode, "after": start, "outcome": "completed"},
+                 {"status": "quit"}]
+        data = {"tests": []}
+        with patch("builtins.input", side_effect=["1"]), patch.object(d, "observe", side_effect=steps) as run, \
+                patch.object(d, "sample", return_value=start):
             d.guided(data, session)
-        finally:
-            session.finish()
-        self.assertEqual(data["tests"][1]["changed"], ["acpi"])
+        self.assertEqual([call.args[2] for call in run.call_args_list], ["idle", "profile", "profile", "keyboard_down"])
+        self.assertEqual(data["restoration"]["profile"]["status"], "restored")
+        self.assertEqual(len(d.outcomes(data)["completed"]), 2)
+
+    def test_guided_observation(self):
+        session = self.offline_session()
+        data = {"tests": []}
+        with patch.object(d, "step_input", side_effect=["s", "private-value", "1", "4", "q"]), \
+                patch("builtins.input", side_effect=["1"]):
+            d.guided(data, session)
         self.assertEqual(data["tests"][1]["user_observation"], "y")
+        self.assertTrue(data["tests"][2]["reported_return"])
         self.assertNotIn("private-value", json.dumps(data))
-        monitor.close.assert_called_once()
+        self.assertIn("[2/11] Performance profiles", d.sys.stdout.getvalue())
+        self.assertNotIn("ACPI notifications", d.sys.stdout.getvalue())
+        self.assertNotIn("changed readings", d.sys.stdout.getvalue())
+
+    def test_check_restoration_only_compares_same_source(self):
+        data = {}
+        original = {"display": ("display0.brightness", "50"), "profile": ("e20.xmg_status", "Balanced")}
+        with patch.object(d, "sample", return_value={"display0.brightness": "40", "acpi.platform_profile": "balanced"}):
+            d.check_restoration(data, original)
+        self.assertEqual(data["restoration"]["display"]["status"], "different")
+        self.assertEqual(data["restoration"]["profile"]["status"], "unverified")
+        self.assertIn("Restore your original screen brightness", d.sys.stdout.getvalue())
 
     def test_skipping_and_interruption(self):
-        monitor = self.enterContext(patch.object(d, "Monitor")).return_value
-        self.enterContext(patch("builtins.input", side_effect=["s", "r"]))
-        self.enterContext(patch.object(d, "observe", side_effect=KeyboardInterrupt))
+        session = self.offline_session()
         data = {"tests": []}
-        monitor.poll.return_value = []
-        session = d.EventSession()
-        with self.assertRaises(KeyboardInterrupt):
-            try:
-                d.guided(data, session)
-            finally:
-                session.finish()
-        self.assertEqual(data["tests"], [{"test": "idle", "status": "skipped"}])
-        monitor.close.assert_called_once()
+        with patch("builtins.input", side_effect=["1"]), \
+                patch.object(d, "observe", side_effect=[{"status": "discarded"}, KeyboardInterrupt]), \
+                self.assertRaises(KeyboardInterrupt):
+            d.guided(data, session)
+        self.assertEqual(data["tests"], [{"test": "idle", "attempt": 1, "status": "skipped"}])
+        self.assertEqual(data["restoration"]["profile"]["status"], "unverified")
 
     def test_inventory_only_no_browser_or_privileges(self):
         self.enterContext(patch.object(d.os, "geteuid", return_value=1000))
@@ -175,7 +252,7 @@ class DiagnosticTests(unittest.TestCase):
         monitor.poll.side_effect = [[note], [note], [note], [note, note], [note], [note]]
         self.enterContext(patch.object(d.select, "select", return_value=([1], [], [])))
         self.enterContext(patch.object(d.time, "sleep"))
-        self.enterContext(patch.object(d.sys, "stdin", io.StringIO("\n")))
+        self.enterContext(patch.object(d.sys, "stdin", io.StringIO("1\n")))
         data = d.inventory()
         session = d.EventSession()
         session.mark("prompt")
@@ -289,10 +366,27 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(len(result["samples"]), 1)
         self.assertEqual(result["ranges"]["hwmon1.xmge20.fan1_input_rpm"]["min"], 1700)
 
+    def test_quit_during_monitoring_saves_available_samples(self):
+        session = self.offline_session()
+        result = {}
+        with patch("builtins.input", return_value="2"), patch.object(d, "step_input", return_value="q"):
+            self.assertEqual(d.monitor_window(session, "idle", 1, result), "q")
+        self.assertEqual(len(result["monitoring"]["samples"]), 1)
+
+    def test_no_brightness_change_skips_reverse_shortcut(self):
+        session = self.offline_session()
+        data = {"tests": []}
+        with patch("builtins.input", side_effect=["2"]), patch.object(d, "step_input", side_effect=["s", "2", "q"]):
+            d.guided(data, session)
+        self.assertEqual(data["tests"][2]["outcome"], "inconclusive")
+        self.assertEqual(data["tests"][3], {"test": "keyboard_up", "status": "skipped"})
+        self.assertNotIn("Raise the keyboard brightness", d.sys.stdout.getvalue())
+
     def test_advanced_skips_suspend_extended_offers_it(self):
         for mode in ("advanced", "extended"):
             data = d.inventory(mode)
-            with patch("builtins.input", return_value="s"), patch.object(d, "Monitor") as mock:
+            with patch("builtins.input", return_value="s"), patch.object(d, "step_input", return_value="s"), \
+                    patch.object(d, "Monitor") as mock:
                 mock.return_value.sock = None
                 mock.return_value.poll.return_value = []
                 session = d.EventSession()

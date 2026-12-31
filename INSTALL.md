@@ -49,7 +49,16 @@ From a trusted checkout, use `python3 -IB diagnose.py` to run the local file. Us
 
 Times are estimates. You can skip any step. For restricted ACPI tables the tool asks before using sudo for bounded reads of DSDT and SSDT files. It checks table headers and checksums, then looks for selected method declarations in memory. It never evaluates firmware code or saves raw tables. This limited scan can miss methods and can return false positives. A matching name, notification or controller ID cannot establish driver compatibility.
 
-Start on AC power and note your current settings. Wait for the prompt, try the named control and press Enter. The tool compares ACPI notifications before, during and after each action. If possible, use the performance button up to three times to complete a cycle. Restore settings yourself. Never disconnect power with a low or unreliable battery. Save work before suspend. The tool never triggers sleep or changes hardware settings itself.
+### Guided tests
+
+Start with the charger connected and note your settings. Save your work before testing sleep. Skip the battery test if the battery is low or unreliable. The tool never triggers sleep or changes settings itself.
+
+1. Leave the laptop idle for the five-second countdown. This step ends automatically.
+2. If you recognise the performance button, press it **once** when asked. Wait for the result. If the tool cannot confirm a change, answer the question on screen without pressing the button again. Follow the prompts for up to three presses in total, stopping when the starting profile returns.
+3. For each remaining control, follow the numbered instruction and choose what you observed. Type `S` and press Enter to skip a test or `Q` and Enter to finish and save.
+4. Restore your settings manually. Check the final summary for settings that still differ or could not be verified and for completed, skipped and inconclusive tests.
+
+The report compares ACPI notifications before, during and after each action. A visual observation is recorded separately from sensor readings.
 
 Extended monitoring offers 2, 5 or 10 minutes per window. Press Enter to end a window early. The tool records available fan speeds, temperatures, frequencies, battery readings and power limits, plus estimated average power when energy counters are readable. It generates no load. Times in the ACPI timeline include time asleep. Active sensor times exclude it. Linux `genl` and ACPI multicast access are needed for notifications. Missing readings do not prove a feature is absent.
 
