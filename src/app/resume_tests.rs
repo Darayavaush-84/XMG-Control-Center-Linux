@@ -253,3 +253,41 @@ fn replay_measured_power_cycles_with_battery_setting_on_off_and_manual_off() {
         }
     }
 }
+
+#[test]
+fn idle_recovery_requires_positive_entry_and_consumes_one_return() {
+    let events = Idle::default();
+    let mut edges = Edges::default();
+    for ac in [false, true] {
+        edges.ac = Some(ac);
+        for lit in [false, true] {
+            events.signal(true);
+            edges.activity(events.take().unwrap(), at(60));
+            assert!(edges.capture_idle);
+            edges.armed = lit;
+            events.signal(false);
+            edges.activity(events.take().unwrap(), at(1200));
+            assert_eq!(edges.observe(at(1200), None, Some(ac)), lit);
+            assert!(!edges.capture_idle && events.take().is_none());
+            edges.pending = None;
+            edges.activity(false, at(1202));
+            assert!(!edges.observe(at(1202), None, Some(ac)));
+        }
+    }
+}
+
+#[test]
+fn idle_does_not_duplicate_suspend_or_cross_supplies() {
+    for ac in [false, true] {
+        let mut edges = Edges::default();
+        edges.observe(at(60), Some(at(100)), Some(false));
+        edges.armed = true;
+        edges.activity(false, at(90));
+        assert!(!edges.observe(at(90), Some(at(1000)), Some(ac)));
+        assert!(!edges.after_idle);
+        assert!(edges.observe(at(92), Some(at(1002)), Some(ac)));
+        edges.pending = None;
+        edges.activity(false, at(94));
+        assert!(!edges.observe(at(94), Some(at(1004)), Some(ac)));
+    }
+}

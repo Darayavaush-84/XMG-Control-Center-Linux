@@ -1,5 +1,5 @@
 //! Restore only a previously lit ITE keyboard after a power transition
-//! or wake. Battery operation requires a separate, local opt-in. Preserve
+//! or wake, including return from an observed KDE idle period. Battery operation requires a separate, local opt-in. Preserve
 //! the last known style across an ITE reset without changing preferences.
 use super::queue::Queue;
 use crate::keyboard::Keyboard;
@@ -91,13 +91,40 @@ impl Light {
     }
 }
 
+// Coalesce notifications on the GTK thread. All device access stays on
+// the existing worker, serialized with manual commands. No input is read.
+#[derive(Default)]
+pub(super) struct Idle(Mutex<Option<bool>>);
+impl Idle {
+    pub fn signal(&self, idle: bool) {
+        if let Ok(mut event) = self.0.lock() {
+            *event = Some(idle);
+        }
+    }
+    fn take(&self) -> Option<bool> {
+        self.0.lock().ok()?.take()
+    }
+}
+
 #[derive(Default)]
 struct Edges {
+    capture_idle: bool,
+    armed: bool,
+    after_idle: bool,
     ac: Option<bool>,
     clock: Option<(Duration, Duration)>,
     pending: Option<Duration>,
 }
 impl Edges {
+    fn activity(&mut self, idle: bool, now: Duration) {
+        self.capture_idle = idle;
+        if !idle && self.armed && self.pending.is_none() {
+            self.pending = Some(now);
+            self.after_idle = true;
+        }
+        self.armed = false;
+    }
+
     // Relative time excludes sleep. A slow application alone is not a wake.
     fn observe(&mut self, now: Duration, boot: Option<Duration>, ac: Option<bool>) -> bool {
         let woke = boot.zip(self.clock).is_some_and(|(b, (prev, then))| {
@@ -110,6 +137,14 @@ impl Edges {
         if ac.is_some() {
             self.ac = ac;
         }
+        if ac.is_none() || woke || changed {
+            self.armed = false;
+            self.capture_idle = false;
+            if self.after_idle {
+                self.pending = None;
+                self.after_idle = false;
+            }
+        }
         if woke || changed {
             self.pending = Some(now);
         }
@@ -117,11 +152,11 @@ impl Edges {
             return false;
         };
         let age = now.saturating_sub(since);
-        if age > Duration::from_secs(90) {
+        if age > Duration::from_secs(if self.after_idle { 10 } else { 90 }) {
             self.pending = None;
             return false;
         }
-        ac.is_some() && age >= Duration::from_secs(2)
+        ac.is_some() && (self.after_idle || age >= Duration::from_secs(2))
     }
 }
 
@@ -149,8 +184,12 @@ pub(super) fn watch(queue: Weak<Queue>) {
         let Some(q) = queue.upgrade() else { break };
         let boot = metrics::uptime();
         let ac = e20::on_ac();
-        let requested = edges.observe(first.elapsed(), boot, ac);
-        if seeded && !requested {
+        let now = first.elapsed();
+        if let Some(idle) = q.idle.take() {
+            edges.activity(idle, now);
+        }
+        let requested = edges.observe(now, boot, ac);
+        if seeded && !requested && !edges.capture_idle {
             continue;
         }
         if boot.is_none_or(|b| b.as_secs() < e20::STARTUP_SECONDS) || startup::restoring() {
@@ -174,6 +213,18 @@ pub(super) fn watch(queue: Weak<Queue>) {
                 q.light.capture(&state);
             }
             seeded = true;
+        }
+        if edges.capture_idle {
+            edges.capture_idle = false;
+            // Do not infer the pre-idle state from a saved preference. In
+            // particular, leave a keyboard already dark at idle entry alone.
+            if edges.pending.is_none() && ac.is_some_and(permitted) {
+                let state = platform::State::read_keyboard();
+                q.light.capture(&state);
+                edges.armed = state.ite_on
+                    && matches!(state.ite_level, Some(1..=50))
+                    && q.light.last().is_some_and(|k| k.level() > 0);
+            }
         }
         if !requested {
             continue;

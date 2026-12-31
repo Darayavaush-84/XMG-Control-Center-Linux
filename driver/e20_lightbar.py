@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 MODULE = Path("/sys/module/xmg_e20")
-DRIVER_VERSIONS = ("0.2.0", "0.2.1", "0.3.0", "0.3.1")
+DRIVER_VERSIONS = ("0.2.0", "0.2.1", "0.3.0", "0.3.1", "0.4.0")
 DRIVER = Path("/sys/bus/wmi/drivers/xmg-e20")
 GUID = "ABBC0F6F-8EA1-11D1-00A0-C90629100000-"
 AC = Path("/sys/class/power_supply/AC0/online")
@@ -55,7 +55,7 @@ def main(args):
             # Never write a keepawake authorization, a config file or a
             # brightness value. Only a hint to the already enabled worker.
             lightbar = attribute()
-            if (MODULE / "version").read_text(encoding="ascii").strip() not in ("0.3.0", "0.3.1"):
+            if (MODULE / "version").read_text(encoding="ascii").strip() not in ("0.3.0", "0.3.1", "0.4.0"):
                 return 3
             node = lightbar.with_name("xmg_keyboard_hint")
             if node.with_name("xmg_keyboard_keepawake").read_text().strip() != "on":

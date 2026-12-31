@@ -93,5 +93,5 @@ static struct wmi_driver e20_driver = {
 module_wmi_driver(e20_driver);
 
 MODULE_LICENSE("GPL");
-MODULE_VERSION("0.3.1");
+MODULE_VERSION("0.4.0");
 MODULE_DESCRIPTION("XMG NEO E20 sensors, RGB bar, profiles and timed fan controls");

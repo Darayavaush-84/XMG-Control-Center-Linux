@@ -272,7 +272,9 @@ int main(int argc, char **argv)
     writeTest(device+"11/xmg_status","enthusiast auto rw\n");
     for (Mode m : {M::Balanced, M::Enthusiast, M::Overboost}) {
         CHECK(syncTarget(m,m,m,"1","1\n") == (m==M::Overboost ? "performance":"balanced"));
-        CHECK(syncTarget(m,m,m,"0","1\n").isEmpty());
+        CHECK(syncTarget(m,m,{},"0","1\n") == (m==M::Overboost ? "performance":"balanced"));
+        CHECK(syncTarget(m,{},{},"0","1\n").isEmpty());
+        CHECK(syncTarget(m,m,{},"","1\n").isEmpty());
         CHECK(syncTarget(m,m,m,"1","0\n").isEmpty());
         CHECK(syncTarget(m,m,m,"1",{}).isEmpty());
         CHECK(syncTarget(m,m,m,"1","1\nextra").isEmpty());

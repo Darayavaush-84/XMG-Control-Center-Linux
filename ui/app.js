@@ -297,6 +297,8 @@ function fieldInput(input) {
   switch (field) {
     case 'updateAuto':
       return manageUpdate(v ? 'enable' : 'disable');
+    case 'autoBattery':
+      return send({ kind: 'automaticBattery', revision: automaticState().revision, enabled: v });
     case 'autoSwitch':
       return send({ kind: 'toggleAutomatic', revision: automaticState().revision, enabled: v });
     case 'rules':

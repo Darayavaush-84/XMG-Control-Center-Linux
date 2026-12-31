@@ -21,6 +21,8 @@ const ICON: &str = "xmg-control-center";
 const XML: &str = r#"<node><interface name="local.xmg.ControlCenter">
 <method name="Show"><arg type="s" direction="in"/></method>
 <method name="Refresh"/>
+<method name="IdleStarted"/>
+<method name="ActivityResumed"/>
 </interface></node>"#;
 
 struct Tray {
@@ -68,7 +70,12 @@ impl Snapshot {
         state.read_profiles();
         Self {
             mode: controller.reading().map(|r| r.mode),
-            writable: controller.reading().is_some_and(|r| r.writable),
+            writable: controller.reading().is_some_and(|r| {
+                r.writable
+                    && (crate::e20::on_ac() == Some(true)
+                        || crate::e20::profile_evidence(controller, crate::e20::on_ac())
+                            == Some(r.mode))
+            }),
             initializing: controller == Controller::Initializing,
             linux: state.active,
             supported: state.profiles,
@@ -342,6 +349,14 @@ fn primary(app: &AppHandle) -> Result<bool, Box<dyn std::error::Error>> {
     let handle = app.clone();
     bus.register_object(PATH, &interface)
         .method_call(move |_, _, _, _, method, params, invocation| {
+            if matches!(method, "IdleStarted" | "ActivityResumed") {
+                handle
+                    .state::<Arc<Queue>>()
+                    .idle
+                    .signal(method == "IdleStarted");
+                invocation.return_value(None);
+                return;
+            }
             if method == "Refresh" {
                 refresh(&handle, true);
                 invocation.return_value(None);

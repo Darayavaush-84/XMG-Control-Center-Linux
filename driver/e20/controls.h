@@ -62,13 +62,11 @@ static inline int e20_mode(struct e20 *ec, u8 *mode)
 	return 0;
 }
 
-static inline int e20_check(struct e20 *ec)
+static inline int e20_owner_check(struct e20 *ec)
 {
 	u16 value;
 	int ret;
 
-	if (!e20_ac())
-		return -ENODEV;
 	/* Project ID and adjacent AP control byte. Reject manual control/fault. */
 	ret = e20_read(ec, 0x0740, &value);
 	if (ret)
@@ -76,6 +74,11 @@ static inline int e20_check(struct e20 *ec)
 	if ((value & 0xff) != E20_PROJECT || ((value >> 8) & (E20_AP | BIT(2) | BIT(5))))
 		return -EBUSY;
 	return 0;
+}
+
+static inline int e20_check(struct e20 *ec)
+{
+	return e20_ac() ? e20_owner_check(ec) : -ENODEV;
 }
 
 struct e20_change {

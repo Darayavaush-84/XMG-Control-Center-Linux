@@ -39,7 +39,8 @@ function automaticStatus(a, detail = false) {
   if (!a.enabled) return a.persisted ? t('auto_unsaved') : t('ui_off');
   if (app.errors.live || app.errors.controls) return t('auto_missing');
   if (app.live.ac == null) return t('auto_supply');
-  if (!app.live.ac) return t('ui_on_battery');
+  if (!app.live.ac && !a.battery) return t('ui_on_battery');
+  if (!app.live.ac && !app.live.controller.batteryProfiles) return t('ui_profile_needs_ac');
   if (!a.owner) return t('suspended');
   if (a.status === 'running') return reasonText(a.decision, detail);
   return t(
@@ -71,6 +72,13 @@ function automaticSwitching() {
     unavailable || (!on && (blocked() || !app.live.localProfiles)),
   );
   const title = row(label, automaticStatus(a, true), action + control, 'performance');
+  const batteryLabel = t('ui_auto_battery');
+  const supported = app.live.controller.batteryProfiles && app.live.localProfiles;
+  const battery = row(
+    batteryLabel,
+    t(supported ? 'ui_auto_battery_hint' : 'ui_profile_needs_ac'),
+    toggle('autoBattery', batteryLabel, !!a.battery, unavailable || (!a.battery && !supported)),
+  );
   let issues = '';
   if (a.saveError) {
     const retry =
@@ -81,10 +89,11 @@ function automaticSwitching() {
     issues += row(
       t('ui_restore'),
       escapeHTML(a.restore),
-      button('retryRestore', t('ui_try_again'), { small: true, off: blocked() || app.live.ac !== true }),
+      button('retryRestore', t('ui_try_again'), { small: true, off: blocked() || !(app.live.ac || (a.battery && app.live.controller.batteryReady)) }),
     );
   return panel(
     title +
+      battery +
       issues +
       `<div id="autoRules" ${expanded ? '' : 'hidden'}>${expanded ? automaticRules(a) : ''}</div>`,
   );

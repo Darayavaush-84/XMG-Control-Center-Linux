@@ -6,6 +6,8 @@ ver=$(awk -F '"' '/^version = /{print $2; exit}' Cargo.toml)
 [[ $ver =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 driver_ver=$(awk -F '"' '/^PACKAGE_VERSION=/{print $2; exit}' driver/e20/dkms.conf)
 [[ $driver_ver =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+grep -Fxq "bundled_driver=$driver_ver" setup.sh
+grep -Fxq "tool_tag=v$ver" setup.sh
 grep -Fxq "DRIVER_VERSION = \"$driver_ver\"" packaging/layout.py
 grep -Fxq "pub const DRIVER_VERSION: &str = \"$driver_ver\";" src/e20.rs
 for source in driver/e20/core.c driver/observe/xmg_e20_observe.c; do
@@ -13,7 +15,7 @@ for source in driver/e20/core.c driver/observe/xmg_e20_observe.c; do
 done
 grep -Fq "VERSION $ver LANGUAGES" osd/CMakeLists.txt
 for helper in driver/e20_{advanced,control,lightbar}.py; do
-    grep -Fxq "DRIVER_VERSIONS = (\"0.2.0\", \"0.2.1\", \"0.3.0\", \"$driver_ver\")" "$helper"
+    grep -Fxq "DRIVER_VERSIONS = (\"0.2.0\", \"0.2.1\", \"0.3.0\", \"0.3.1\", \"$driver_ver\")" "$helper"
 done
 base=xmg-neo-e20-control-center
 name=$base-$ver
@@ -57,7 +59,7 @@ if grep -Eq '^(provides|replaces) = xmg-control-center([<>=]|$)' <<< "$metadata"
     echo "Unexpected alias for the unrelated AUR package" >&2
     exit 1
 fi
-for lib in curl cosign xdg-utils libgcc libstdc++ webkit2gtk-4.1 gtk3 libayatana-appindicator; do
+for lib in kidletime curl cosign xdg-utils libgcc libstdc++ webkit2gtk-4.1 gtk3 libayatana-appindicator; do
     grep -Fxq "depend = $lib" <<< "$metadata" || { echo "Missing dependency: $lib" >&2; exit 1; }
 done
 if grep -Eq '^depend = gcc-libs([<>=]|$)' <<< "$metadata"; then

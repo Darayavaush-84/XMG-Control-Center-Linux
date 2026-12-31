@@ -8,7 +8,7 @@ from pathlib import Path
 
 BUS = Path("/sys/bus/wmi")
 MODULE = Path("/sys/module/xmg_e20")
-DRIVER_VERSIONS = ("0.2.0", "0.2.1", "0.3.0", "0.3.1")
+DRIVER_VERSIONS = ("0.2.0", "0.2.1", "0.3.0", "0.3.1", "0.4.0")
 GUID = "ABBC0F6F-8EA1-11D1-00A0-C90629100000"
 RAPL = Path("/sys/class/powercap/intel-rapl:0")
 AC = Path("/sys/class/power_supply/AC0")
@@ -51,21 +51,30 @@ def limits():
     return tuple(int(read(RAPL / f"constraint_{i}_power_limit_uw")) for i in (0, 1))
 
 
-def issue(node, command, expected):
+def battery_ready():
+    return (read(MODULE / "version") == "0.4.0" and read(AC / "type") == "Mains"
+            and read(AC / "online") == "0" and limits() == (50_000_000, 50_000_000))
+
+
+def issue(node, command, expected, battery=False):
     if command not in COMMANDS or expected not in PROFILES:
         raise ValueError("command")
     version = read(MODULE / "version")
-    if version not in DRIVER_VERSIONS or (command == "auto" and version in ("0.3.0", "0.3.1")):
+    if version not in DRIVER_VERSIONS or (command == "auto" and version in ("0.3.0", "0.3.1", "0.4.0")):
         raise ValueError("protocol")
     # Open an existing sysfs attribute. Never create or truncate a file.
     fd = os.open(node / "xmg_command", os.O_WRONLY | os.O_CLOEXEC | os.O_NOFOLLOW)
     try:
         # Keep a final fresh read even with a legacy loaded module. Never
         # fall back to the old protocol after an ambiguous response.
-        payload = f"{expected}:{command}" if version in ("0.3.0", "0.3.1") else command
+        payload = f"{expected}:{command}" if version in ("0.3.0", "0.3.1", "0.4.0") else command
+        if battery:
+            if command not in PROFILES or version != "0.4.0" or not battery_ready():
+                raise OSError(errno.EAGAIN, "battery state changed")
+            payload = "battery:" + payload
         data = (payload + "\n").encode("ascii")
         fan = "boost" if command == "auto" else "auto"
-        if ((command != "auto" and not online()) or
+        if ((command != "auto" and not battery and not online()) or
                 read(node / "xmg_status") != f"{expected} {fan} rw"):
             raise OSError(errno.EAGAIN, "profile changed")
         if os.write(fd, data) != len(data):
@@ -131,11 +140,32 @@ def apply(command, expected):
     return 6
 
 
+def apply_battery(command, expected):
+    # A shared limit is a guard only. Confirm the mode directly, twice.
+    # An unconfirmed write never causes a retry or a rollback across supplies.
+    if command not in PROFILES or expected not in PROFILES:
+        return 2
+    node = device()
+    state = node / "xmg_status"
+    if not battery_ready() or read(state) != f"{expected} auto rw":
+        return 3
+    if command == expected:
+        return 0
+    issue(node, command, expected, battery=True)
+    for _ in range(2):
+        time.sleep(0.1)
+        if not battery_ready() or read(state) != f"{command} auto rw":
+            return 6
+    return 0
+
+
 def main(args):
-    if os.geteuid() != 0 or len(args) != 2:
+    if os.geteuid() != 0:
         return 2
     try:
-        return apply(*args)
+        if len(args) == 3 and args[2] == "battery":
+            return apply_battery(*args[:2])
+        return apply(*args) if len(args) == 2 else 2
     except OSError as error:
         return 3 if error.errno in (errno.EAGAIN, errno.EBUSY, errno.ENODEV) else 6
     except ValueError:

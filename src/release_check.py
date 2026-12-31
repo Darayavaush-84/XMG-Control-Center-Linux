@@ -213,6 +213,44 @@ def unpack_packages(archive, directory, v, packages):
     return paths, f"{v}-{release}"
 
 
+def package_release(value):
+    upstream, _, release = value.partition("-")
+    if not re.fullmatch(r"[1-9][0-9]{0,8}", release):
+        raise Failure("manual")
+    return (*version(upstream), int(release))
+
+
+def module_version(path):
+    listed = query("-Qqlp", str(path)).splitlines()
+    versions = [m[1] for line in listed if
+                (m := re.fullmatch(r"/usr/src/xmg-e20-([0-9.]+)/dkms\.conf", line))]
+    if len(versions) != 1:
+        raise Failure("invalid")
+    version(versions[0])
+    return versions[0]
+
+
+def modules_ready(expected):
+    kernels = list(Path("/usr/lib/modules").glob("*/pkgbase"))
+    if not kernels:
+        return False
+    for kernel in kernels:
+        name = kernel.parent.name
+        options = dict(capture_output=True, text=True, timeout=20,
+                       env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"})
+        try:
+            status = subprocess.run(["/usr/bin/dkms", "status", "-m", "xmg-e20", "-k",
+                                     name, "-v", expected], **options)
+            disk = subprocess.run(["/usr/bin/modinfo", "-k", name, "-F", "version", "xmg_e20"],
+                                  **options)
+        except (OSError, subprocess.SubprocessError):
+            return False
+        if (status.returncode or disk.returncode or disk.stdout.strip() != expected or
+                status.stdout.strip() != f"xmg-e20/{expected}, {name}, x86_64: installed"):
+            return False
+    return True
+
+
 def install(current, v, expected):
     if version(v) <= version(current):
         raise Failure("invalid")
@@ -227,12 +265,14 @@ def install(current, v, expected):
         for name, path in paths.items():
             if query("-Qp", str(path)) != f"{name} {target}":
                 raise Failure("invalid")
-            if version(packages[name].partition("-")[0]) >= version(v):
+            if package_release(packages[name]) > package_release(target):
                 raise Failure("manual")
-        files = [str(paths[name]) for name in (BASE, DRIVER) if name in paths]
+        module = module_version(paths[DRIVER]) if DRIVER in paths else None
+        upgrades = [name for name in (BASE, DRIVER) if name in paths and packages[name] != target]
+        files = [str(paths[name]) for name in upgrades]
         # Never silently install additional dependencies or switch package families.
         plan = sorted(query("-Up", "--print-format", "%n %v", *files).splitlines())
-        if plan != sorted(f"{name} {target}" for name in packages) or installed(current) != packages:
+        if plan != sorted(f"{name} {target}" for name in upgrades) or installed(current) != packages:
             raise Failure("manual")
         # Only the native package transaction is elevated. Never time out or kill pacman.
         result = subprocess.run(["/usr/bin/pkexec", "--disable-internal-agent", PACMAN,
@@ -244,16 +284,8 @@ def install(current, v, expected):
             raise Failure("failed")
         if installed(v) != dict.fromkeys(packages, target):
             raise Failure("failed")
-        if DRIVER in packages:
-            for kernel in Path("/usr/lib/modules").glob("*/pkgbase"):
-                try:
-                    status = subprocess.run(["/usr/bin/dkms", "status", "-m", "xmg-e20", "-k",
-                                             kernel.parent.name], capture_output=True, text=True,
-                                            env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"}, timeout=20)
-                except (OSError, subprocess.SubprocessError):
-                    return "dkms"
-                if status.returncode or not status.stdout.strip().endswith(": installed"):
-                    return "dkms"
+        if module and not modules_ready(module):
+            return "dkms"
         return "installed"
 
 

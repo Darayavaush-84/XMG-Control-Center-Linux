@@ -28,16 +28,19 @@ static ssize_t xmg_command_store(struct device *dev, struct device_attribute *at
 {
 	struct e20 *ec = dev_get_drvdata(dev);
 	u8 expected, target;
+	const char prefix[] = "battery:";
+	size_t offset = count >= sizeof(prefix) - 1 &&
+		!memcmp(buf, prefix, sizeof(prefix) - 1) ? sizeof(prefix) - 1 : 0;
 	int ret;
 
 	if (!e20_controls || !capable(CAP_SYS_ADMIN))
 		return -EPERM;
-	ret = e20_parse_profiles(buf, count, &expected, &target);
+	ret = e20_parse_profiles(buf + offset, count - offset, &expected, &target);
 	if (ret)
 		return ret;
 	e20_lock(ec);
 	ret = ec->blocked || ec->trial.pending ? -EBUSY :
-		e20_switch_profile(ec, expected, target);
+		e20_switch_profile(ec, expected, target, offset != 0);
 	mutex_unlock(&ec->lock);
 	if (ret)
 		return ret;

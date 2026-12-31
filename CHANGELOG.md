@@ -1,3 +1,12 @@
+## XMG Control Center for Linux 0.7.0
+
+* On battery, the physical profile button now turns off workload switching and shows the manual change in KDE. The window and tray follow the same setting.
+* Linux profile sync follows confirmed XMG changes on AC and battery. Selecting Overboost requests Performance. Balanced and Enthusiast request Balanced. A later manual Linux selection takes priority.
+* Select an XMG mode on battery with the experimental E20 module 0.4.0. Automatic workload switching on battery is a separate option, off by default. CPU and GPU power limits remain under firmware and platform control.
+* Restore a previously lit keyboard when activity resumes in KDE, including at the lock screen. The idle timeout and intentional switch-off remain available.
+* Setup checks package versions separately, verifies the exact DKMS build and module on disk for every supported kernel and attempts to repair missing builds. Reboot after a driver upgrade. The app updater preserves app-only installations.
+* Updated all eight languages. KDE idle detection requires KF6 IdleTime.
+
 ## XMG Hardware Diagnostic Tool 1.0 for Linux
 
 * Follow numbered instructions in English with automatic countdowns. The tool shows profile changes when it can read them and asks for visual confirmation otherwise. It checks which settings returned to their starting values and summarises completed, skipped and inconclusive tests. Technical details stay in the report.

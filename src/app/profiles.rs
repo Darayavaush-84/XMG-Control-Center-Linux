@@ -258,12 +258,9 @@ impl Preset {
         if let Some(target) = p.xmg {
             let c = Controller::read();
             let r = c.reading().ok_or_else(tr::controller_missing)?;
-            if e20::on_ac() != Some(true) {
-                return Err(tr::ac_only());
-            }
             if r.fan != Fan::Auto
                 || !r.writable
-                || e20::current_estimate(Some(true)) != Some(r.mode)
+                || e20::profile_evidence(c, e20::on_ac()) != Some(r.mode)
             {
                 return Err(tr::xmg_changed());
             }

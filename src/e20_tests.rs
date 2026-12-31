@@ -341,3 +341,29 @@ fn keyboard_hints_are_idempotent_and_cannot_enable_keepawake() {
     assert_eq!(keyboard_advice("on", "normal", true), None);
     assert_eq!(keyboard_advice("on", "unknown", true), None);
 }
+
+#[test]
+fn battery_power_is_never_an_estimate_and_only_enables_the_new_protocol() {
+    let limits = Limits {
+        long_uw: 50_000_000,
+        short_uw: 50_000_000,
+    };
+    for version in [None, Some("0.3.1"), Some("0.4.0"), Some("0.4.1")] {
+        assert_eq!(
+            battery_limits(Some(limits), version),
+            version == Some("0.4.0")
+        );
+        assert!(!battery_limits(None, version));
+        assert!(!battery_limits(
+            Some(Limits {
+                short_uw: 60_000_000,
+                ..limits
+            }),
+            version
+        ));
+    }
+    assert_eq!(
+        limits.estimate(Some(false), "XMG NEO (CML/E20)", "GMxMPxW", "N.1.06"),
+        None
+    );
+}

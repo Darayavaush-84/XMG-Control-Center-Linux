@@ -90,13 +90,13 @@ static int hex2bin(u8 *out, const char *s, size_t size)
 	return 0;
 }
 
-static bool admin, ac;
+static bool admin, ac, power_error;
 #define capable(request) (admin)
 struct power_supply { int tag; };
 union power_supply_propval { int intval; };
 static struct power_supply mock_supply;
 #define power_supply_get_by_name(name) (&mock_supply)
-#define power_supply_get_property(s, p, v) ((v)->intval = ac, 0)
+#define power_supply_get_property(s, p, v) ((v)->intval = ac, power_error ? -EIO : 0)
 #define power_supply_put(s) ((void)(s))
 #define IS_ERR_OR_NULL(s) (!(s))
 enum hwmon_sensor_types { hwmon_fan, hwmon_temp };
@@ -575,6 +575,18 @@ int main(void)
 	bar_unplug();
 	diagnostics();
 	profiles();
+	init();
+	assert(STORE(command,"battery:balanced:overboost") < 0 && !writes);
+	ac = false;
+	bank[0x490] &= ~1;
+	bank[0x46a] = bank[0x46b] = 50;
+	assert(STORE(command,"balanced:overboost") < 0 && !writes);
+	assert(STORE(command,"battery:balanced:boost") < 0 && !writes);
+	power_error = true;
+	assert(STORE(command,"battery:balanced:overboost") < 0 && !writes);
+	power_error = false;
+	assert(!STORE(command,"battery:balanced:overboost") && writes == 1);
+	assert(bank[E20_CONTROL] == E20_OVERBOOST);
 	keyboard();
 	lifecycle();
 	five_minutes(true);

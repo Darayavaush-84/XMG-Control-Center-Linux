@@ -171,11 +171,41 @@ class TestWireProtocol(unittest.TestCase):
         self.assertEqual(path, self.node / "xmg_status")
         return f"{self.mode} auto rw"
 
+    def test_battery_is_explicit_and_never_retried(self):
+        args = ["overboost", "balanced", "battery"]
+        with patch.object(ed, "battery_ready", return_value=True):
+            self.assertEqual(ed.main(args), 3)
+            self.write.assert_not_called()
+            self.version = "0.4.0"
+            self.assertEqual(ed.main(args), 6)
+            self.write.assert_called_once_with(77, b"battery:balanced:overboost\n")
+            self.write.reset_mock()
+            def apply_once(fd, data):
+                self.mode = "overboost"
+                return len(data)
+            self.write.side_effect = apply_once
+            self.assertEqual(ed.main(args), 0)
+            self.assertEqual(self.write.call_count, 1)
+            self.mode = "balanced"
+            with patch.object(ed, "battery_ready", side_effect=[True, True, False]):
+                self.assertEqual(ed.main(args), 6)
+            self.assertEqual(self.write.call_count, 2)
+        for wrong in ("auto", "boost", ""):
+            self.assertEqual(ed.main([wrong, "balanced", "battery"]), 2)
+
+    def test_battery_supply_and_envelope(self):
+        for version, ac, watts, ok in [("0.4.0", "0", 50, True), ("0.3.1", "0", 50, False),
+                                       ("0.4.0", "1", 50, False), ("0.4.0", "", 50, False),
+                                       ("0.4.0", "0", 45, False)]:
+            with patch.object(ed, "read", side_effect=[version, "Mains", ac]), \
+                 patch.object(ed, "limits", return_value=(watts*1000000, 50000000)):
+                self.assertEqual(ed.battery_ready(), ok)
+
     def test_only_new_driver_receives_expected_and_target(self):
         for v in ed.DRIVER_VERSIONS:
             self.version = v
             ed.issue(self.node, "enthusiast", "balanced")
-            payload = b"balanced:enthusiast\n" if v in ("0.3.0", "0.3.1") else b"enthusiast\n"
+            payload = b"balanced:enthusiast\n" if v in ("0.3.0", "0.3.1", "0.4.0") else b"enthusiast\n"
             self.write.assert_called_once_with(77, payload)
             self.close.assert_called_once_with(77)
             self.write.reset_mock()

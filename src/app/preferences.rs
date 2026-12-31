@@ -18,6 +18,8 @@ pub(super) struct Settings {
     version: u8,
     serial: u64,
     pub enabled: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub battery: bool,
     pub rules: Rules,
 }
 
@@ -27,6 +29,7 @@ impl Default for Settings {
             version: 1,
             serial: 0,
             enabled: false,
+            battery: false,
             rules: Rules::default(),
         }
     }
@@ -122,6 +125,15 @@ impl Preferences {
         self.commit(enabled, rules, |revision, bytes| {
             config::replace(FILE, revision, bytes)
         })
+    }
+    pub fn battery(&mut self, enabled: bool) -> Result<(), &'static str> {
+        let old = self.settings.battery;
+        self.settings.battery = enabled;
+        if let Err(e) = self.change(None, None) {
+            self.settings.battery = old;
+            return Err(e);
+        }
+        Ok(())
     }
     fn commit(
         &mut self,
@@ -266,6 +278,18 @@ mod tests {
         assert!(!p.save_error);
         assert!(p.commit(Some(true), None, |_, _| Err("disk full")).is_err());
         assert!(!p.settings.enabled);
+    }
+
+    #[test]
+    fn battery_is_opt_in_and_does_not_change_old_files_by_default() {
+        let mut settings = Settings::default();
+        for battery in [false, true, false] {
+            settings.battery = battery;
+            let data = settings.encode().unwrap();
+            let raw = serde_json::from_slice::<serde_json::Value>(&data).unwrap();
+            assert_eq!(raw.get("battery").is_some(), battery);
+            assert_eq!(Settings::decode(Some(&data)), Some(settings));
+        }
     }
 
     #[test]

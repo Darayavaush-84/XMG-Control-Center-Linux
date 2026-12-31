@@ -162,6 +162,7 @@ fn input_is_not_an_open_command_or_a_path() {
 #[test]
 fn capture_blocks_local_changes_as_well_as_hardware() {
     for raw in [
+        json!({"kind":"automaticBattery","revision":"r1","enabled":true}),
         json!({"kind":"profile","target":"Overboost","previous":"Balanced"}),
         json!({"kind":"display","percent":60}),
         json!({"kind":"display","percent":60,"adjusting":true}),

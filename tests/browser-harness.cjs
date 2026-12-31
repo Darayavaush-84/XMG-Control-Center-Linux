@@ -23,7 +23,7 @@ const adapter = `
     const hw=window.hardware;
     switch(name) {
       case 'initialize':
-        return {biosAvailable:true,page:'overview',version:'0.6.5',appearance:{theme:'dark',language:'it'},locale:'it',catalogs:${JSON.stringify(catalogs)},tables:window.tables,capture:false};
+        return {biosAvailable:true,page:'overview',version:'0.7.0',appearance:{theme:'dark',language:'it'},locale:'it',catalogs:${JSON.stringify(catalogs)},tables:window.tables,capture:false};
       case 'sample': (window.sampleTimes ??= []).push(performance.now()); window.samples = (window.samples || 0) + 1; return hw.sample();
       case 'controls': {
         window.reads++;

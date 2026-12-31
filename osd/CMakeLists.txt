@@ -1,11 +1,12 @@
 cmake_minimum_required(VERSION 3.18)
-project(xmg-profile-osd VERSION 0.6.5 LANGUAGES CXX)
+project(xmg-profile-osd VERSION 0.7.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(Qt6 6.6 REQUIRED COMPONENTS Core Gui DBus)
 find_package(LayerShellQt 6.6 REQUIRED)
+find_package(KF6IdleTime REQUIRED)
 
 file(GLOB catalogs CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../locales/*.json")
 function(add_catalogs target)
@@ -19,7 +20,7 @@ add_executable(xmg-profile-osd main.cpp tray-notifier.hpp)
 set_target_properties(xmg-profile-osd PROPERTIES AUTOMOC ON)
 add_catalogs(xmg-profile-osd)
 target_compile_definitions(xmg-profile-osd PRIVATE XMG_VERSION="${PROJECT_VERSION}")
-target_link_libraries(xmg-profile-osd PRIVATE Qt6::Gui Qt6::DBus LayerShellQt::Interface)
+target_link_libraries(xmg-profile-osd PRIVATE Qt6::Gui Qt6::DBus LayerShellQt::Interface KF6::IdleTime)
 target_compile_options(xmg-profile-osd PRIVATE -Wall -Wextra -Wpedantic)
 install(TARGETS xmg-profile-osd RUNTIME DESTINATION bin)
 

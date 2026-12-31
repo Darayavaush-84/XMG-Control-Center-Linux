@@ -109,7 +109,7 @@ class ProfileSession final : public QObject {
         if (candidate && candidate != first) {
             schedule.cancelXmg();
             candidateBefore = origin.fromSoftware(candidate, now) ? softwareBefore
-                : power == "1" && preference() == "1\n" ? profiles.active() : QString();
+                : (power == "1" || power == "0") && preference() == "1\n" ? profiles.active() : QString();
         }
         const auto event = origin.select(changed, clock());
         if (event) display(event);
@@ -164,7 +164,7 @@ public:
         receive();
         if (origin.busy(now) || !schedule.ready(now)) return;
         const auto observed = schedule.hardware() ? sensors.status(true) : Maybe{};
-        const auto limits = schedule.hardware() ? sensors.verifiedLimits() : Maybe{};
+        const auto limits = schedule.hardware() && lastPower == "1" ? sensors.verifiedLimits() : Maybe{};
         const auto active = profiles.active();
         // Drain any application choice that arrived during the slow reads.
         receive();

@@ -3,6 +3,7 @@
 #include "session.hpp"
 
 #include <LayerShellQt/Window>
+#include <KIdleTime>
 #include <QFontMetrics>
 #include <QGuiApplication>
 #include <QImage>
@@ -217,6 +218,16 @@ int main(int argc, char **argv)
     const LinuxProfiles profiles(system);
     TrayNotifier tray(QDBusConnection::sessionBus());
     tray.listen(system);
+    // Take one positive lighting sample before the EC idle timeout. KDE
+    // reports the first activity even if the screen is still locked.
+    auto *idle = KIdleTime::instance();
+    const int idleId = idle->addIdleTimeout(60000);
+    QObject::connect(idle, &KIdleTime::timeoutReached, &tray, [idle, idleId, &tray](int id, int) {
+        if (id != idleId) return;
+        tray.idleStarted();
+        idle->catchNextResumeEvent();
+    });
+    QObject::connect(idle, &KIdleTime::resumingFromIdle, &tray, &TrayNotifier::resumed);
     ProfileSession session(sensors, messages, profiles, tray, config, [&](Maybe mode) {
         if (mode) window.present({mode});
         else window.hide();

@@ -4,7 +4,8 @@ set -euo pipefail
 export PATH=/usr/bin:/bin
 repo=Darayavaush-84/XMG-Control-Center-Linux
 url=https://github.com/$repo
-tool_tag=v0.6.5
+tool_tag=v0.7.0
+bundled_driver=0.4.0
 diagnostic_channel=diagnostic-manifest
 app=xmg-neo-e20-control-center
 module=xmg-e20-dkms
@@ -134,7 +135,7 @@ local_bundle() {
     echo 'Using the local Arch bundle. Only continue if you have verified its origin.'
 }
 upgrade() {
-    local pkg file version found
+    local pkg file version found current target
     local -a packages=()
     sha256sum --strict -c packages.sha256
     for pkg in "$app" "$module"; do
@@ -144,23 +145,63 @@ upgrade() {
         found=$(pacman -Qp "$file")
         [[ $found == "$pkg "* ]] || fail 'Unexpected package name.'
         version=${found#* }
-        [[ $version == "${tag#v}-"* ]] || fail 'Unexpected package version.'
-        case $(vercmp "$version" "$(pacman -Q "$pkg" | cut -d' ' -f2)") in
+        [[ $version == "${tag#v}-"* && ${version##*-} =~ ^[1-9][0-9]*$ ]] || fail 'Unexpected package version.'
+        [[ -z ${target:-} || $version == "$target" ]] || fail 'Mismatched package releases.'
+        target=$version
+        current=$(pacman -Q "$pkg")
+        [[ $current == "$pkg "* ]] || fail 'Cannot identify the installed package.'
+        current=${current#* }
+        printf '%s  %s -> %s\n' "$pkg" "$current" "$target"
+        case $(vercmp "$version" "$current") in
             1) packages+=("$file") ;;
             0) ;;
             *) fail 'A newer local version is installed. No downgrade.' ;;
         esac
     done
-    if (( ! ${#packages[@]} )); then echo 'Already up to date.'; exit 0; fi
-    sudo pacman -U "${packages[@]}"
+    if (( ${#packages[@]} )); then
+        sudo pacman -U "${packages[@]}"
+    else
+        echo 'Packages are current. Checking the driver for every kernel.'
+    fi
+    for pkg in "$app" "$module"; do
+        [[ $(pacman -Q "$pkg") == "$pkg $target" ]] || fail "Could not confirm $pkg $target."
+    done
+}
+driver_version() {
+    # Use the verified payload, not the release number or the loaded module.
+    local files=("./$module-${tag#v}-"*-x86_64.pkg.tar.zst) entry
+    [[ ${#files[@]} == 1 && -f ${files[0]} && ! -L ${files[0]} ]] || fail 'Invalid driver package.'
+    entry=$(pacman -Qqlp "${files[0]}" | grep -E '^/usr/src/xmg-e20-[0-9]+\.[0-9]+\.[0-9]+/dkms\.conf$') ||
+        fail 'Cannot identify the DKMS module version.'
+    [[ $entry =~ ^/usr/src/xmg-e20-([0-9]+\.[0-9]+\.[0-9]+)/dkms\.conf$ ]] || fail 'Ambiguous driver version.'
+    expected_driver=${BASH_REMATCH[1]}
+    if [[ $tag == "$tool_tag" && $expected_driver != "$bundled_driver" ]]; then
+        fail 'Unexpected E20 driver for this release.'
+    fi
+    echo "Target E20 module $expected_driver"
+}
+module_ready() {
+    local status
+    status=$(LC_ALL=C dkms status -m xmg-e20 -k "$1" -v "$expected_driver") || return 1
+    [[ $status == "xmg-e20/$expected_driver, $1, x86_64: installed" &&
+       $(modinfo -k "$1" -F version xmg_e20) == "$expected_driver" ]]
 }
 verify_modules() {
-    local path status
+    local path kernel
     for path in "${kernel_dirs[@]}"; do
-        status=$(LC_ALL=C dkms status -m xmg-e20 -k "${path##*/}")
-        [[ $status == xmg-e20/* && $status == *': installed' ]] ||
-            fail "DKMS verification failed for ${path##*/}. Check dkms status and the build log before rebooting."
+        kernel=${path##*/}
+        if ! module_ready "$kernel"; then
+            echo "Installing the missing E20 module $expected_driver for $kernel."
+            sudo dkms install -m xmg-e20 -v "$expected_driver" -k "$kernel" ||
+                fail "DKMS failed for $kernel. Check the build log before rebooting."
+            module_ready "$kernel" ||
+                fail "DKMS verification failed for $kernel. Check dkms status and the build log before rebooting."
+        fi
+        echo "Verified xmg-e20/$expected_driver for $kernel"
     done
+    if [[ -r /sys/module/xmg_e20/version ]]; then
+        echo "Running module $(</sys/module/xmg_e20/version) remains loaded until reboot."
+    fi
 }
 main() {
     [[ $EUID != 0 ]] || fail 'Run as a regular user without sudo.'
@@ -192,11 +233,20 @@ main() {
     fi
     local -a headers=() kernel_dirs=() llvm=()
     kernels
-    local -a deps=(cosign coreutils tar gzip libarchive python polkit dkms base-devel "${headers[@]}" "${llvm[@]}")
+    local -a deps=(kmod kidletime cosign coreutils tar gzip libarchive python polkit dkms base-devel "${headers[@]}" "${llvm[@]}")
     printf '%s app and experimental E20 driver. Kernel: %s\nRequired packages: %s\n' "$mode" "$running" "${deps[*]}"
     echo 'The driver accesses the EC. A fault can hang the computer. Do not run competing controller software.'
     echo 'Secure Boot may require module signing. The driver also checks WMI and the EC project at load time.'
-    [[ ${1:-} != --check ]] || return 0
+    if [[ ${1:-} == --check ]]; then
+        printf 'Setup %s includes E20 module %s.\n' "$tool_tag" "$bundled_driver"
+        if [[ $mode == Upgrade ]]; then
+            pacman -Q "$app" "$module"
+            if [[ -r /sys/module/xmg_e20/version ]]; then
+                printf 'Running E20 module %s.\n' "$(</sys/module/xmg_e20/version)"
+            fi
+        fi
+        return 0
+    fi
     if [[ $mode == Upgrade ]]; then
         echo 'Finish fan trials and quit the tray before continuing. Settings will be kept.'
         command -v pgrep >/dev/null || fail 'Install procps-ng to check for a running app.'
@@ -224,6 +274,7 @@ main() {
         [[ -r $path/build/.config ]] || fail "Missing matching headers for ${path##*/}. Check kernel packages before retrying."
     done
     if [[ ${1:-} != --local ]]; then fetch_bundle; fi
+    driver_version
     if [[ $mode == Install ]]; then
         ./install.sh --check --driver
         ./install.sh --driver

@@ -81,8 +81,10 @@ public:
 inline QString syncTarget(Maybe changed, Maybe observed, Maybe limits,
                           const QByteArray &ac, const QByteArray &preference)
 {
-    if (!changed || changed != observed || changed != limits ||
-        ac != "1" || preference != "1\n") return {};
+    // On battery multiple modes share 50/50 W. Only the repeated, direct
+    // controller reads can identify a mode there. Never infer one from PLs.
+    if (!changed || changed != observed || preference != "1\n" ||
+        (ac != "0" && ac != "1") || (ac == "1" && changed != limits)) return {};
     return *changed == Mode::Overboost ? QStringLiteral("performance")
                                        : QStringLiteral("balanced");
 }

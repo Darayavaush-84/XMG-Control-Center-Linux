@@ -40,7 +40,7 @@ int e20_read(struct e20 *ec, u16 reg, u16 *pair)
 	return ret;
 }
 
-bool e20_ac(void)
+static bool e20_supply_is(int expected)
 {
 	struct power_supply *supply = power_supply_get_by_name("AC0");
 	union power_supply_propval val;
@@ -50,5 +50,16 @@ bool e20_ac(void)
 		return false;
 	ret = power_supply_get_property(supply, POWER_SUPPLY_PROP_ONLINE, &val);
 	power_supply_put(supply);
-	return !ret && val.intval == 1;
+	return !ret && val.intval == expected;
+}
+
+bool e20_ac(void)
+{
+	return e20_supply_is(1);
+}
+
+/* Failure to read AC0 must never count as a positive battery reading. */
+bool e20_on_battery(void)
+{
+	return e20_supply_is(0);
 }

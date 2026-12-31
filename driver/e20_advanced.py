@@ -11,7 +11,7 @@ import tempfile
 
 DRIVER = Path("/sys/bus/wmi/drivers/xmg-e20")
 MODULE = Path("/sys/module/xmg_e20")
-DRIVER_VERSIONS = ("0.2.0", "0.2.1", "0.3.0", "0.3.1")
+DRIVER_VERSIONS = ("0.2.0", "0.2.1", "0.3.0", "0.3.1", "0.4.0")
 GUID = "ABBC0F6F-8EA1-11D1-00A0-C90629100000-"
 AC = Path("/sys/class/power_supply/AC0")
 CPU = Path("/sys/class/powercap/intel-rapl:0")

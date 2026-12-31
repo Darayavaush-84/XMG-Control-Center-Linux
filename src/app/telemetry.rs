@@ -34,6 +34,7 @@ fn hardware(
     estimate: Option<Mode>,
     trial: Option<Trial>,
     ac: bool,
+    battery_ready: bool,
 ) -> Value {
     let reading = controller.reading();
     let status = match controller {
@@ -44,7 +45,16 @@ fn hardware(
     };
     let allowed: Vec<_> = Mode::ALL
         .into_iter()
-        .filter(|&m| controller.allows(Request::Profile(m), estimate))
+        .filter(|&m| {
+            controller.allows(
+                Request::Profile(m),
+                if battery_ready && !ac {
+                    reading.map(|r| r.mode)
+                } else {
+                    estimate
+                },
+            )
+        })
         .collect();
     let trial_state = match trial {
         Some(Trial::Idle) => json!({"status":"idle"}),
@@ -96,7 +106,18 @@ impl Sensors {
             .and_then(|l| l.estimate(m.on_ac, &m.model, board.as_deref()?, bios.as_deref()?));
         let b = &m.battery;
         let load = &m.sample.load;
-        let mut controller = hardware(m.controller, estimate, m.trial, m.on_ac == Some(true));
+        let driver = e20::loaded_version();
+        let battery_ready =
+            m.on_ac == Some(false) && e20::battery_limits(m.limits, driver.as_deref());
+        let mut controller = hardware(
+            m.controller,
+            estimate,
+            m.trial,
+            m.on_ac == Some(true),
+            battery_ready,
+        );
+        controller["batteryProfiles"] = json!(driver.as_deref() == Some(e20::DRIVER_VERSION));
+        controller["batteryReady"] = json!(battery_ready);
         controller["curveEvent"] = json!(m.curve_event);
         controller["stats"] = json!(m.stats);
         let mut gpu = m.sample.gpu.clone();
@@ -106,7 +127,7 @@ impl Sensors {
         json!({
             "model":m.model, "board":board, "bios":bios,
             "ec":dmi("ec_firmware_release"), "kernel":m.kernel,
-            "driver":read_trim(Path::new("/sys/module/xmg_e20/version")),
+            "driver":driver,
             "localProfiles":e20::local_profiles(),
             "ac":m.on_ac, "uptime":e20::uptime_seconds(),
             "controller":controller,
@@ -201,7 +222,7 @@ mod tests {
     #[test]
     fn estimate_and_access_remain_separate() {
         let mode = Mode::Balanced;
-        let fallback = hardware(Controller::Absent, Some(mode), None, true);
+        let fallback = hardware(Controller::Absent, Some(mode), None, true, false);
         assert_eq!(fallback["mode"], "Balanced");
         assert_eq!(fallback["profiles"], json!([]));
         assert_eq!(fallback["canTest"], false);
@@ -210,7 +231,7 @@ mod tests {
             fan: Fan::Auto,
             writable: true,
         });
-        let hw = hardware(ready, Some(mode), Some(Trial::Idle), true);
+        let hw = hardware(ready, Some(mode), Some(Trial::Idle), true, false);
         assert_eq!(hw["profiles"], json!(["Enthusiast", "Overboost"]));
         assert_eq!(hw["canTest"], true);
         assert!(hw.get("boost").is_none());
@@ -223,11 +244,17 @@ mod tests {
             None,
             Some(Trial::Idle),
             false,
+            false,
         );
         assert_eq!(legacy["fan"], "boost");
         assert_eq!(legacy["auto"], true);
         assert!(legacy.get("boost").is_none());
-        let blocked = hardware(ready, None, Some(Trial::Idle), false);
+        let battery = hardware(ready, None, Some(Trial::Idle), false, true);
+        assert_eq!(battery["profiles"], json!(["Enthusiast", "Overboost"]));
+        assert_eq!(battery["estimate"], Value::Null);
+        assert_eq!(battery["canTest"], false);
+        assert_eq!(battery["canStyle"], false);
+        let blocked = hardware(ready, None, Some(Trial::Idle), false, false);
         assert_eq!(blocked["canStyle"], false);
         assert_eq!(blocked["profiles"], json!([]));
         assert_eq!(
@@ -235,6 +262,7 @@ mod tests {
                 Controller::Unavailable,
                 None,
                 Some(Trial::Recovering),
+                false,
                 false
             )["canStop"],
             true

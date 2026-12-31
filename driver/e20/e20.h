@@ -37,6 +37,7 @@ struct e20;
 int e20_read(struct e20 *ec, u16 reg, u16 *pair);
 int e20_invoke(struct e20 *ec, u8 *request, u8 *answer);
 bool e20_ac(void);
+bool e20_on_battery(void);
 
 #include "controls.h"
 #include "sample.h"

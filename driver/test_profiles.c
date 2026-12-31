@@ -2,6 +2,7 @@
 #define main run_controls_tests
 #include "test_controls.c"
 #undef main
+static bool e20_on_battery(void) { return !ac; }
 #include "e20/profile_logic.h"
 
 static void protocol(void)
@@ -31,7 +32,7 @@ static void protocol(void)
 			assert(before == modes[i] && after == modes[k]);
 			assert(!e20_parse_profiles(cmd, n - 1, &before, &after));
 			ec.reg[E20_CONTROL] = before;
-			assert(!e20_switch_profile(&ec, before, after));
+			assert(!e20_switch_profile(&ec, before, after, false));
 			assert(ec.writes == (before != after));
 			assert(ec.reg[E20_CONTROL] == after);
 		}
@@ -43,30 +44,30 @@ static void concurrent(u8 initial)
 	int i, write;
 
 	ref.reg[E20_CONTROL] = initial;
-	assert(!e20_switch_profile(&ref, E20_BALANCED, E20_ENTHUSIAST));
+	assert(!e20_switch_profile(&ref, E20_BALANCED, E20_ENTHUSIAST, false));
 	write = ref.ops - 1;
 	for (i = 1; i < write; i++) {
 		ec = base();
 		ec.reg[E20_CONTROL] = initial;
 		ec.key_at = i;
-		assert(e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST) == -EAGAIN);
+		assert(e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST, false) == -EAGAIN);
 		assert(!ec.writes && ec.reg[E20_CONTROL] == E20_OVERBOOST);
 		ec = base();
 		ec.reg[E20_CONTROL] = initial;
 		ec.timeout_at = i;
-		assert(e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST) == -ETIMEDOUT);
+		assert(e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST, false) == -ETIMEDOUT);
 		assert(!ec.writes);
 		ec = base();
 		ec.reg[E20_CONTROL] = initial;
 		ec.unplug_at = i;
-		assert(e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST));
+		assert(e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST, false));
 		assert(!ec.writes);
 	}
 	for (i = 1; i <= ref.ops; i++) {
 		ec = base();
 		ec.reg[E20_CONTROL] = initial;
 		ec.fail_at = i;
-		assert(e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST) == -EIO);
+		assert(e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST, false) == -EIO);
 		assert(ec.writes == (i > write));
 	}
 	for (i = 0; i < 3; i++) {
@@ -78,11 +79,60 @@ static void concurrent(u8 initial)
 			ec.lost_at = write;
 		else
 			ec.key_at = write + 1;
-		assert(e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST) == -EIO);
+		assert(e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST, false) == -EIO);
 		assert(ec.writes == 1);
 		if (i == 2)
 			assert(ec.reg[E20_CONTROL] == E20_OVERBOOST);
 	}
+}
+
+static struct e20 battery_base(void)
+{
+	struct e20 ec = base();
+
+	ac = false;
+	ec.reg[0x490] &= ~1;
+	ec.reg[0x46a] = ec.reg[0x46b] = 50;
+	return ec;
+}
+
+static void battery_profiles(void)
+{
+	const u8 modes[] = { E20_BALANCED, E20_ENTHUSIAST, E20_OVERBOOST };
+	struct e20 ec = battery_base();
+	int i, last;
+	size_t a, b;
+
+	for (a = 0; a < ARRAY_SIZE(modes); a++)
+		for (b = 0; b < ARRAY_SIZE(modes); b++) {
+			ec = battery_base();
+			ec.reg[E20_CONTROL] = modes[a];
+			assert(!e20_switch_profile(&ec, modes[a], modes[b], true));
+			assert(ec.writes == (a != b));
+			assert(ec.reg[E20_CONTROL] == modes[b]);
+			assert(ec.reg[0x46a] == 50 && ec.reg[0x46b] == 50);
+		}
+	ec = battery_base();
+	assert(!e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST, true));
+	last = ec.ops - 2;
+	for (i = 1; i <= last; i++) {
+		ec = battery_base();
+		ec.plug_at = i;
+		assert(e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST, true));
+		assert(!ec.writes);
+		ec = battery_base();
+		ec.key_at = i;
+		assert(e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST, true));
+		assert(!ec.writes);
+	}
+	ec = battery_base();
+	ec.reg[0x46b] = 60;
+	assert(e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST, true));
+	assert(!ec.writes);
+	ec = battery_base();
+	ec.reg[0x490] |= 1;
+	assert(e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST, true));
+	assert(!ec.writes);
 }
 
 int main(void)
@@ -91,31 +141,32 @@ int main(void)
 	int i;
 
 	protocol();
+	battery_profiles();
 	concurrent(E20_BALANCED);
 	concurrent(E20_BOOT_BALANCED);
 	for (i = 0; i < 256; i++) {
 		ec = base();
 		ec.reg[E20_CONTROL] = i;
 		if (i != E20_BALANCED && i != E20_BOOT_BALANCED)
-			assert(e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST));
+			assert(e20_switch_profile(&ec, E20_BALANCED, E20_ENTHUSIAST, false));
 		assert(!ec.writes);
 		ec = base();
 		if (i != E20_BALANCED && i != E20_ENTHUSIAST && i != E20_OVERBOOST)
-			assert(e20_switch_profile(&ec, E20_BALANCED, i) == -EINVAL);
+			assert(e20_switch_profile(&ec, E20_BALANCED, i, false) == -EINVAL);
 		assert(!ec.writes);
 	}
 	ec = base();
 	ec.reg[E20_CONTROL] = E20_BOOT_BALANCED;
 	ec.reg[0x46a] = 45;
-	assert(e20_switch_profile(&ec, E20_BALANCED, E20_OVERBOOST) == -EPROTO);
+	assert(e20_switch_profile(&ec, E20_BALANCED, E20_OVERBOOST, false) == -EPROTO);
 	assert(!ec.writes);
 	ec = base();
 	ec.reg[0x490] = 6;
-	assert(e20_switch_profile(&ec, E20_BALANCED, E20_OVERBOOST) == -ENODEV);
+	assert(e20_switch_profile(&ec, E20_BALANCED, E20_OVERBOOST, false) == -ENODEV);
 	assert(!ec.writes);
 	ec = base();
 	ec.external_at = 3;
-	assert(e20_switch_profile(&ec, E20_BALANCED, E20_OVERBOOST) == -EBUSY);
+	assert(e20_switch_profile(&ec, E20_BALANCED, E20_OVERBOOST, false) == -EBUSY);
 	assert(!ec.writes);
 	puts("Profiles: 3 x 3, 256 raw inputs/targets, A0/B0 WMI races and uncertain delivery");
 	return 0;

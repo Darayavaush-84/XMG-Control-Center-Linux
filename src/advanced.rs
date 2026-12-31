@@ -199,7 +199,7 @@ impl CurveEvent {
     pub fn read() -> Option<Self> {
         if !matches!(
             e20::loaded_version().as_deref(),
-            Some("0.2.1" | "0.3.0" | e20::DRIVER_VERSION)
+            Some("0.2.1" | "0.3.0" | "0.3.1" | e20::DRIVER_VERSION)
         ) {
             return None;
         }
@@ -433,7 +433,7 @@ mod tests {
             Some("0.2.0+1"),
             Some("0.2.01"),
             Some("0.2.2"),
-            Some("0.4.0"),
+            Some("0.4.1"),
         ] {
             assert!(!e20::compatible(version));
         }
@@ -442,6 +442,7 @@ mod tests {
         assert!(e20::compatible(Some("0.3.0")));
         assert!(!e20::compatible(Some("0.3.0+1")));
         assert!(e20::compatible(Some("0.3.1")));
+        assert!(e20::monitor_protocol(Some("0.4.0")));
         assert!(!e20::compatible(Some("0.3.2")));
         assert!(!e20::monitor_protocol(Some("0.2.1")));
         assert!(e20::monitor_protocol(Some("0.3.0")));

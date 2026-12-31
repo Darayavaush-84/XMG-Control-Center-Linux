@@ -30,7 +30,8 @@ def authorized():
 def main(args):
     if not authorized():
         return 2
-    if len(args) != 2 or any(arg not in MODES for arg in args):
+    if (len(args) != 2 and not (len(args) == 3 and args[2] == "battery")) or any(
+            arg not in MODES for arg in args[:2]):
         return 2
     try:
         # Serialize requests until the controller and both limits settle.

@@ -297,3 +297,47 @@ fn external_selection_yields_once_and_can_resume_from_overboost() {
     );
     assert!(notice().is_none());
 }
+
+#[test]
+fn battery_pauses_writes_but_preserves_button_priority() {
+    let mut s = Session::default();
+    assert!(s.supply(true, 100000));
+    s.hold(Enthusiast, 100000, "limits").unwrap();
+    assert!(!s.supply(false, 102000));
+    assert!(!s.supply(false, 104000));
+    assert!(s.supply(false, 106000));
+    s.hold(Balanced, 106000, "battery").unwrap();
+    assert!(s.supply(false, 108000));
+    assert_eq!(s.hold(Overboost, 108000, "battery"), Err("manual"));
+    assert_eq!(s.target(), None);
+}
+
+#[test]
+fn unplug_and_replug_cannot_reuse_a_previous_automatic_choice() {
+    let mut s = owned();
+    s.ac = Some(true);
+    assert!(!s.supply(false, 2000));
+    assert_eq!(s.target(), None);
+    assert!(!s.supply(true, 3000));
+    assert!(s.supply(true, 6000));
+    assert_eq!(
+        s.observe(Enthusiast, 6000, busy(), Rules::default()),
+        Ok(None)
+    );
+    assert_eq!(s.target(), None);
+}
+
+#[test]
+fn short_suspend_cannot_turn_a_firmware_reset_into_a_manual_choice() {
+    let clock = std::time::Instant::now();
+    let mut d = Data {
+        session: owned(),
+        ..Data::default()
+    };
+    assert!(!d.resumed(1000, clock));
+    assert!(d.resumed(5000, clock + Duration::from_secs(2)));
+    assert!(d.session.target().is_none());
+    assert_eq!(d.session.hold(Balanced, 5000, "battery"), Ok(()));
+    assert!(!d.resumed(7000, clock + Duration::from_secs(4)));
+    assert_eq!(d.session.hold(Overboost, 7000, "battery"), Err("manual"));
+}

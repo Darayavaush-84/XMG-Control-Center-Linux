@@ -25,32 +25,33 @@ fn now_ms() -> Option<u64> {
     crate::metrics::uptime()?.as_millis().try_into().ok()
 }
 
-fn ready(now: u64) -> Result<Mode> {
-    let (mode, blocked) = hardware(now)?;
+fn ready(now: u64, ac: bool) -> Result<Mode> {
+    let (mode, blocked) = hardware(now, ac, true)?;
     blocked.map_or(Ok(mode), Err)
 }
 
 // The mode can already reflect the physical key while PL1 and PL2 are
 // still settling. Keep observing it during backoff, even when writes are blocked.
-fn hardware(now: u64) -> Result<(Mode, Option<&'static str>)> {
+fn hardware(now: u64, ac: bool, battery_enabled: bool) -> Result<(Mode, Option<&'static str>)> {
     if now < e20::STARTUP_SECONDS * 1000 {
         return Err("boot");
     }
-    match e20::on_ac() {
-        Some(true) => {}
-        Some(false) => return Err("battery"),
-        None => return Err("supply"),
+    let controller = Controller::read();
+    let r = controller.reading().ok_or("controller")?;
+    if e20::on_ac() != Some(ac) {
+        return Err("supply");
     }
-    if !e20::local_profiles() {
-        return Err("permission");
+    // A disabled battery policy blocks writes, not button observation.
+    if !ac && !battery_enabled {
+        return Ok((r.mode, Some("battery")));
     }
-    let Some(r) = Controller::read().reading().filter(|r| r.writable) else {
-        return Err("controller");
-    };
+    if !e20::local_profiles() || !r.writable {
+        return Ok((r.mode, Some("permission")));
+    }
     if r.fan != Fan::Auto || !matches!(Trial::read(), Some(Trial::Idle)) {
         return Ok((r.mode, Some("fans")));
     }
-    if e20::current_estimate(Some(true)) != Some(r.mode) {
+    if e20::profile_evidence(controller, Some(ac)) != Some(r.mode) {
         return Ok((r.mode, Some("limits")));
     }
     Ok((r.mode, None))
@@ -75,6 +76,8 @@ fn after_command(
 #[derive(Default)]
 struct Session {
     policy: Policy,
+    ac: Option<bool>,
+    settling_until: u64,
     last: Option<Mode>,
     original: Option<Mode>,
     at: Option<u64>,
@@ -98,13 +101,24 @@ impl Session {
         };
     }
 
+    fn supply(&mut self, ac: bool, now: u64) -> bool {
+        if self.ac.is_some_and(|old| old != ac) {
+            self.pause("wait");
+            self.settling_until = now.saturating_add(2500);
+        }
+        self.ac = Some(ac);
+        now >= self.settling_until
+    }
+
     fn track(&mut self, current: Mode, now: u64) -> Result<Option<u64>> {
         let dt = self
             .at
             .and_then(|t| now.checked_sub(t))
             .filter(|n| (1..=MAX_INTERVAL).contains(n));
         if dt.is_none() {
+            let ac = self.ac;
             self.pause("wait");
+            self.ac = ac;
         }
         if self.last.is_some_and(|last| last != current) {
             self.pause("manual");
@@ -241,7 +255,11 @@ impl Session {
             self.pause("unrestored");
             return Err(tr::no_confirmation());
         };
-        self.restore(|| ready(now_ms().unwrap_or_default()), e20::apply_automatic)
+        let ac = self.ac.ok_or_else(tr::no_confirmation)?;
+        self.restore(
+            || ready(now_ms().unwrap_or_default(), ac),
+            |to, from| e20::apply_automatic_if(to, from, || e20::on_ac() == Some(ac)),
+        )
     }
 }
 
@@ -251,9 +269,24 @@ struct Data {
     session: Session,
     stop: bool,
     owner: bool,
+    last_tick: Option<(u64, std::time::Instant)>,
 }
 
 impl Data {
+    // CLOCK_BOOTTIME includes sleep. Instant excludes it. Even a short
+    // suspend invalidates the last observation and any restoration target.
+    fn resumed(&mut self, now: u64, clock: std::time::Instant) -> bool {
+        let Some((then, previous)) = self.last_tick.replace((now, clock)) else {
+            return false;
+        };
+        let elapsed = clock.saturating_duration_since(previous).as_millis();
+        if u128::from(now.saturating_sub(then)) <= elapsed + 1000 {
+            return false;
+        }
+        self.session.pause("wait");
+        true
+    }
+
     fn external_change(&mut self, mode: Mode) {
         if !self.prefs.settings.enabled {
             return;
@@ -295,7 +328,7 @@ impl Automatic {
         } = &*data;
         let age = s.at.zip(now_ms()).and_then(|(a, b)| b.checked_sub(a));
         let fresh = age.is_some_and(|n| n <= MAX_INTERVAL);
-        json!({"owner":data.owner,"enabled":p.settings.enabled,"rules":p.settings.rules,"defaults":Rules::default(),
+        json!({"owner":data.owner,"enabled":p.settings.enabled,"battery":p.settings.battery,"rules":p.settings.rules,"defaults":Rules::default(),
             "revision":p.revision,"generation":p.generation,"persisted":p.persisted,"saveError":p.save_error,
             "status":s.status,"restore":s.restore_pending.then_some(s.original).flatten(),
             "lastChange":s.last_change,"ageMs":age,"decision":if fresh && s.status=="running" {s.decision}else{None}})
@@ -315,11 +348,13 @@ impl Automatic {
         }
         if on {
             d.enable()?;
+            d.last_tick = None;
             // Catch a button press before the first workload sample. This
             // baseline grants no ownership and contributes no load history.
             if !startup::restoring() {
-                if let Some(now) = now_ms() {
-                    if let Ok((mode, _)) = hardware(now) {
+                if let (Some(now), Some(ac)) = (now_ms(), e20::on_ac()) {
+                    if let Ok((mode, _)) = hardware(now, ac, d.prefs.settings.battery) {
+                        d.session.ac = Some(ac);
                         d.session.last = Some(mode);
                         d.session.at = Some(now);
                     }
@@ -339,6 +374,26 @@ impl Automatic {
             save
         }
     }
+    pub fn battery(&self, revision: &str, enabled: bool) -> Result<()> {
+        let mut d = self.state.lock().unwrap();
+        d.prefs.check(revision)?;
+        if !d.owner {
+            return Err(tr::preview_readonly());
+        }
+        if enabled
+            && (!e20::local_profiles()
+                || e20::loaded_version().as_deref() != Some(e20::DRIVER_VERSION))
+        {
+            return Err(tr::controller_missing());
+        }
+        d.prefs.battery(enabled)?;
+        if d.session.ac == Some(false) {
+            d.session.pause("wait");
+        }
+        self.wake.notify_one();
+        Ok(())
+    }
+
     pub fn rules(&self, revision: &str, rules: Rules) -> Result<()> {
         let mut d = self.state.lock().unwrap();
         d.prefs.check(revision)?;
@@ -424,17 +479,30 @@ impl Automatic {
 
     fn tick(&self, active: &Permit<'_>, meter: &mut Meter) -> bool {
         let now = now_ms().unwrap_or_default();
-        {
-            let d = self.state.lock().unwrap();
+        let Some(ac) = e20::on_ac() else {
+            meter.reset();
+            self.state.lock().unwrap().session.pause("supply");
+            return false;
+        };
+        let battery = {
+            let mut d = self.state.lock().unwrap();
             if !d.prefs.settings.enabled || d.stop {
+                meter.reset();
+                return false;
+            }
+            if d.resumed(now, std::time::Instant::now()) {
+                meter.reset();
+            }
+            if !d.session.supply(ac, now) {
                 meter.reset();
                 return false;
             }
             if d.session.at.is_none() || d.session.status == "wait" {
                 meter.reset();
             }
-        }
-        let (current, blocked) = match hardware(now) {
+            d.prefs.settings.battery
+        };
+        let (current, blocked) = match hardware(now, ac, battery) {
             Ok(state) if !startup::restoring() => state,
             result => {
                 meter.reset();
@@ -481,7 +549,7 @@ impl Automatic {
             return false;
         };
         if !active.current()
-            || ready(now) != Ok(current)
+            || ready(now, ac) != Ok(current)
             || now_ms()
                 .and_then(|n| n.checked_sub(now))
                 .is_none_or(|dt| dt > PERIOD * 1000)
@@ -491,12 +559,13 @@ impl Automatic {
         }
         let result = e20::apply_automatic_if(target, current, || {
             active.current()
+                && e20::on_ac() == Some(ac)
                 && now_ms()
                     .and_then(|n| n.checked_sub(now))
                     .is_some_and(|dt| dt <= PERIOD * 1000)
         });
         let actual = after_command(
-            hardware(now_ms().unwrap_or_default()),
+            hardware(now_ms().unwrap_or_default(), ac, battery),
             current,
             target,
             result.is_ok(),

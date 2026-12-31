@@ -129,6 +129,7 @@ class NativeUpgrade(unittest.TestCase):
         self.enterContext(patch.object(r.subprocess, "run", side_effect=self.transaction))
         self.enterContext(patch.object(Path, "glob", return_value=[Path("/usr/lib/modules/test/pkgbase")]))
         self.dkms_ok = True
+        self.disk_version = "0.4.0"
 
     def fetch(self, url, dest, limit):
         self.temp = dest.parent
@@ -144,21 +145,35 @@ class NativeUpgrade(unittest.TestCase):
             return f"{args[1]} {self.packages[args[1]]}"
         if args[0] == "-Qp":
             return f"{Path(args[1]).read_text()} {self.end}"
+        if args[0] == "-Qqlp":
+            return "/usr/src/xmg-e20-0.4.0/dkms.conf"
         if args[0] == "-Up":
-            return "\n".join(f"{n} {self.end}" for n in self.start) + ("\nother 1.0" if self.plan_extra else "")
+            return "\n".join(f"{n} {self.end}" for n in self.start if self.packages[n] != self.end) + ("\nother 1.0" if self.plan_extra else "")
         self.fail(args)
 
     def transaction(self, args, **kwargs):
+        if args[0] == "/usr/bin/modinfo":
+            return subprocess.CompletedProcess(args, 0, self.disk_version)
         if args[0] == "/usr/bin/dkms":
-            return subprocess.CompletedProcess(args, 0, "xmg-e20/0.3.1, test, x86_64: " +
+            self.assertEqual(args[-2:], ["-v", "0.4.0"])
+            return subprocess.CompletedProcess(args, 0, "xmg-e20/0.4.0, test, x86_64: " +
                                                ("installed" if self.dkms_ok else "built"))
         self.assertEqual(args[:5], ["/usr/bin/pkexec", "--disable-internal-agent", r.PACMAN, "-U", "--noconfirm"])
         self.files = [Path(p) for p in args[5:]]
         self.assertTrue(all(f.parent == self.temp and f.is_file() for f in self.files))
-        self.assertEqual([f.read_text() for f in self.files], list(self.start))
+        self.assertEqual([f.read_text() for f in self.files], [n for n in self.start if self.packages[n] != self.end])
         if self.result == 0:
             self.packages = dict.fromkeys(self.start, self.end)
         return subprocess.CompletedProcess(args, self.result)
+
+    def test_current_driver_is_verified_but_not_reinstalled(self):
+        self.packages[r.DRIVER] = self.end
+        self.assertEqual(r.install("0.6.4", TAG, self.digest), "installed")
+        self.assertEqual(len(self.files), 1)
+
+    def test_stale_module_on_disk_after_successful_dkms(self):
+        self.disk_version = "0.3.1"
+        self.assertEqual(r.install("0.6.4", TAG, self.digest), "dkms")
 
     def test_native_transaction_and_cleanup(self):
         self.assertEqual(r.install("0.6.4", TAG, self.digest), "installed")

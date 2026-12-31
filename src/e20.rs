@@ -85,7 +85,7 @@ impl Limits {
     }
 }
 
-pub const DRIVER_VERSION: &str = "0.3.1";
+pub const DRIVER_VERSION: &str = "0.4.0";
 const DRIVER: &str = "/sys/bus/wmi/drivers/xmg-e20";
 const MODULE: &str = "/sys/module/xmg_e20";
 const GUID: &str = "ABBC0F6F-8EA1-11D1-00A0-C90629100000-";
@@ -112,7 +112,7 @@ pub(crate) fn compatible(version: Option<&str>) -> bool {
 }
 
 pub(crate) fn monitor_protocol(version: Option<&str>) -> bool {
-    matches!(version, Some("0.3.0" | DRIVER_VERSION))
+    matches!(version, Some("0.3.0" | "0.3.1" | DRIVER_VERSION))
 }
 
 pub(crate) fn supported_driver() -> bool {
@@ -368,6 +368,23 @@ pub fn on_ac() -> Option<bool> {
         "1" => Some(true),
         "0" => Some(false),
         _ => None,
+    }
+}
+
+// Battery PLs are shared by multiple modes. They may gate a command but
+// cannot supply a missing profile or authorize any other EC control.
+pub(crate) fn battery_limits(limits: Option<Limits>, version: Option<&str>) -> bool {
+    version == Some(DRIVER_VERSION)
+        && limits.map(Limits::microwatts) == Some((50_000_000, 50_000_000))
+}
+
+pub(crate) fn profile_evidence(controller: Controller, ac: Option<bool>) -> Option<Mode> {
+    match ac? {
+        true => current_estimate(Some(true)),
+        false if battery_limits(Limits::read(), loaded_version().as_deref()) => {
+            controller.reading().map(|r| r.mode)
+        }
+        false => None,
     }
 }
 
@@ -633,10 +650,6 @@ pub fn apply_paired(request: Request, previous: Mode) -> Result<(), &'static str
     apply_inner(request, previous, Origin::Paired, || true)
 }
 
-pub fn apply_automatic(target: Mode, previous: Mode) -> Result<(), &'static str> {
-    apply_automatic_if(target, previous, || true)
-}
-
 pub fn apply_automatic_if(
     target: Mode,
     previous: Mode,
@@ -681,26 +694,36 @@ fn apply_inner(
     source: Origin,
     current: impl FnOnce() -> bool,
 ) -> Result<(), &'static str> {
+    let supply = on_ac();
+    let battery = matches!(request, Request::Profile(_)) && supply == Some(false);
+    if battery && matches!(source, Origin::Login) {
+        return Err(tr::ac_only());
+    }
     let helper = source
         .helper(request, local_profiles(), noninteractive_profile)
         .ok_or_else(tr::auth_denied)?;
     let run = || {
         // Reconfirm after receiving the OSD acknowledgement. The privileged
         // helper repeats this after any manual authentication.
+        let controller = Controller::read();
         validate_request(
             request,
             previous,
-            Controller::read(),
-            current_estimate(on_ac()),
-            current,
+            controller,
+            profile_evidence(controller, supply),
+            || current() && on_ac() == supply,
         )?;
-        std::process::Command::new("/usr/bin/pkexec")
-            .args([
-                "--disable-internal-agent",
-                helper,
-                request.key(),
-                previous.key(),
-            ])
+        let mut command = std::process::Command::new("/usr/bin/pkexec");
+        command.args([
+            "--disable-internal-agent",
+            helper,
+            request.key(),
+            previous.key(),
+        ]);
+        if battery {
+            command.arg("battery");
+        }
+        command
             .status()
             .map_err(|_| tr::auth_failed())
             .and_then(|status| result(status.code()))

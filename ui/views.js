@@ -43,10 +43,10 @@ function profileWarning() {
   if (hw.status !== 'ready') return t('ui_controller_busy');
   if (!hw.writable) return t('ui_read_only_controller');
   if (m.ac == null) return t('auto_supply');
-  if (!m.ac) return t('ui_profile_needs_ac');
+  if (!m.ac && !hw.batteryProfiles) return t('ui_profile_needs_ac');
   if (hw.fan === 'boost') return t('ui_profile_needs_auto');
   if (hw.fan === 'external') return t('ui_fans_external');
-  if (hw.estimate !== hw.mode) return t('ui_profile_wait');
+  if (m.ac ? hw.estimate !== hw.mode : !hw.batteryReady) return t('ui_profile_wait');
   return '';
 }
 function performanceView() {
@@ -63,13 +63,13 @@ function performanceView() {
       (mode, i) => `<button class="profileCard" aria-pressed="${mode === hw.mode}" data-do="profile:${mode}"
     ${disabled(blocked() || (!hw.profiles.includes(mode) && !(mode === hw.mode && hw.status === 'ready' && automaticState().enabled)))}>
     <span class="inline">${icon(modeIcons[i], 23)}<strong>${mode}</strong>${mode === hw.mode ? icon('check', 18) : ''}</span>
-    <span class="description">${descriptions[i]}</span><span>PL1 / PL2 <b>${['35 / 60', '55 / 80', '120 / 120'][i]} W</b></span></button>`,
+    <span class="description">${descriptions[i]}</span><span>${m.ac ? 'PL1 / PL2 <b>' + ['35 / 60', '55 / 80', '120 / 120'][i] + ' W</b>' : escapeHTML(t(m.ac === false ? 'ui_on_battery' : 'auto_supply'))}</span></button>`,
     )
     .join('');
   return (
     section(
       t('ui_hardware_profile'),
-      `<div class="profileCards">${profiles}</div>` + note(profileWarning() || t('ui_profile_limit_hint')),
+      `<div class="profileCards">${profiles}</div>` + note(profileWarning() || t(m.ac ? 'ui_profile_limit_hint' : 'ui_battery_limits')),
       m.localProfiles ? '' : badge(t('ui_authorization_required'), 'warn'),
     ) +
     automaticSwitching() +

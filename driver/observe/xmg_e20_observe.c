@@ -118,4 +118,4 @@ module_wmi_driver(e20_driver);
 MODULE_LICENSE("GPL");
 MODULE_DESCRIPTION("XMG NEO E20 read-only WMI sensor verification");
 
-MODULE_VERSION("0.3.1");
+MODULE_VERSION("0.4.0");

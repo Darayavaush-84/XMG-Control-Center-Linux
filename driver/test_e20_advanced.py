@@ -20,11 +20,11 @@ class ModuleVersions(unittest.TestCase):
             (node / "object_id").write_text("BC\n", encoding="ascii")
             (node / "instance_count").write_text("10\n", encoding="ascii")
             with patch.object(adv, "MODULE", module), patch.object(adv, "DRIVER", driver):
-                for version in ("", "0.2", "0.2.0+1", "00.2.1", "0.2.2", "0.4.0", "1.0"):
+                for version in ("", "0.2", "0.2.0+1", "00.2.1", "0.2.2", "0.4.1", "1.0"):
                     (module / "version").write_text(version, encoding="ascii")
                     with self.assertRaises(ValueError):
                         adv.device()
-                for version in ("0.2.0", "0.2.1", "0.3.0", "0.3.1"):
+                for version in ("0.2.0", "0.2.1", "0.3.0", "0.3.1", "0.4.0"):
                     (module / "version").write_text(version, encoding="ascii")
                     self.assertEqual(adv.device(), node)
                 (driver / (adv.GUID + "1")).mkdir()

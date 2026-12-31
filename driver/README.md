@@ -1,6 +1,6 @@
 # XMG E20 driver
 
-**Experimental kernel module `xmg_e20`, version 0.3.1.** This driver supports the XMG NEO (CML/E20) with an NB02 GMxMPxW board, BIOS N.1.06, embedded controller (EC) firmware 1.18 and EC project ID 15. It binds to the validated BC WMI interface. A similar model name or firmware version is insufficient. Loading the module leaves the current hardware profile unchanged.
+**Experimental kernel module `xmg_e20`, version 0.4.0.** This driver supports the XMG NEO (CML/E20) with an NB02 GMxMPxW board, BIOS N.1.06, embedded controller (EC) firmware 1.18 and EC project ID 15. It binds to the validated BC WMI interface. A similar model name or firmware version is insufficient. Loading the module leaves the current hardware profile unchanged.
 
 > **Use only one driver to manage the EC.** Two drivers can interfere with each other's commands. If a fan curve trial ends without confirmation that automatic control has resumed, stop issuing commands and reboot.
 
@@ -24,7 +24,9 @@ The helpers live in `/usr/lib/xmg-control-center`. Advanced operations go throug
 
 Writing to `xmg_command` requires `controls=1` and `CAP_SYS_ADMIN`. Supply the expected current profile and the requested profile separated by a colon, for example `balanced:enthusiast`. Valid names are `balanced`, `enthusiast` and `overboost`.
 
-The module checks AC power, controller availability and the current profile while holding the same lock it uses to send the command. If it detects a profile change, it stops. The physical button and firmware operate independently of this lock. A button press after the last read can still coincide with the command.
+The two-name format remains AC-only. Starting with module 0.4.0, the explicit form `battery:balanced:enthusiast` requires AC0 to report offline, the EC AC bit to be clear and the EC limits to be 50/50 W. A missing power reading blocks the operation. The helper also checks Linux limits and confirms the requested hardware mode twice. An uncertain battery write never triggers another write. The command can only select a named profile. It grants no access to fan, lighting, power limit or voltage registers. In addition to simulator tests, the E20 running module 0.4.0 completed two software changes on battery with automatic fans. A tray selection changed Overboost to Enthusiast and workload switching returned Enthusiast to Balanced. CPU limits stayed at 50/50 W throughout. The physical button selected Overboost separately. Peak performance on battery was not measured.
+
+The module checks the requested power source, controller availability and the current profile while holding the same lock it uses to send the command. If it detects a profile change, it stops. The physical button and firmware operate independently of this lock. A button press after the last read can still coincide with the command.
 
 ### Balanced at boot
 
@@ -49,7 +51,7 @@ xmg-control-center --diagnose
 
 A successful build does not guarantee that Secure Boot will allow the module to load. The version on disk can differ from the one in `/sys/module/xmg_e20/version`. Updating the helpers leaves the running module's checks in place until the next load.
 
-Control Center 0.6.5 and its helpers support modules 0.2.0, 0.2.1, 0.3.0 and 0.3.1. Fan curve release diagnostics first appeared in 0.2.1 and WMI statistics in 0.3.1.
+Control Center 0.7.0 and its helpers support modules 0.2.0, 0.2.1, 0.3.0, 0.3.1 and 0.4.0. Fan curve release diagnostics first appeared in 0.2.1 and WMI statistics in 0.3.1.
 
 ### WMI statistics
 

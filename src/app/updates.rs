@@ -85,6 +85,10 @@ impl Updates {
     }
 
     fn perform(&self, action: Action, automatic: bool) -> Result<Value, &'static str> {
+        // Background work may only look for releases, regardless of throttling.
+        if automatic && action != Action::Check {
+            return Err(tr::state_changed());
+        }
         let mut state = self.0.lock().unwrap();
         if state.busy {
             return Err(tr::wait());

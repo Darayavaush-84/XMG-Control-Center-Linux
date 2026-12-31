@@ -1,4 +1,4 @@
-# Installing XMG Control Center 0.6.5
+# Installing XMG Control Center 0.7.0
 
 [Quick start](README.md#installation) · [First install](#first-install) · [Upgrade](#upgrading) · [Remove](#removal) · [Personal settings](#personal-settings)
 
@@ -17,17 +17,19 @@ The [one-line installer](README.md#installation) runs the current setup script f
 
 If you have already verified and extracted the Arch bundle, run `bash setup.sh --local` in that directory. Use `bash setup.sh --check` to preview compatibility without installing anything.
 
+Setup compares installed app and driver packages separately. It upgrades only older packages and refuses downgrades. For each supported kernel, it checks the DKMS registration and the module version on disk. If a build is missing, setup attempts to repair it and checks again. Verify the results before rebooting. The running kernel keeps the old module until reboot.
+
 ### Verify the setup script before running it
 
 This command checks the SHA-256 digest of the setup script on `main` against this guide. Use a trusted copy and refresh the command if setup changes. The installer still selects the latest stable release.
 
 ```bash
-bash -c 'set -e; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh; rmdir $d" EXIT; curl -qfsS https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/main/setup.sh -o "$d/setup.sh"; echo "193e10bd4b60b8ac210ee25161ae0f6c814307aeb8cb40728946e188cd55c7d7  $d/setup.sh" | sha256sum -c -; bash "$d/setup.sh"'
+bash -c 'set -e; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh; rmdir $d" EXIT; curl -qfsS https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/main/setup.sh -o "$d/setup.sh"; echo "b2df6deb27c7f988df786898039510c26303de1e5c1953f6d4ddceb60438557c  $d/setup.sh" | sha256sum -c -; bash "$d/setup.sh"'
 ```
 
 ## Single-file installer
 
-From the directory containing a trusted copy of `xmg-0.6.5.run`, run `bash xmg-0.6.5.run`. It includes the app, driver and diagnostic tool. Pacman may download missing dependencies. Add `--check` for a preview or `--diagnose` for diagnostics only. The installer checks its embedded archive. The separate `.run.sha256` file detects transfer errors. The signed release manifest covers the two archives and PKGBUILD only.
+From the directory containing a trusted copy of `xmg-0.7.0.run`, run `bash xmg-0.7.0.run`. It includes the app, driver and diagnostic tool. Pacman may download missing dependencies. Add `--check` for a preview or `--diagnose` for diagnostics only. The installer checks its embedded archive. The separate `.run.sha256` file detects transfer errors. The signed release manifest covers the two archives and PKGBUILD only.
 
 ## Hardware diagnostics
 
@@ -72,7 +74,7 @@ The tool omits system UUIDs, serial numbers, network addresses, log files and ty
 
 ## Check the laptop first
 
-The optional **experimental** xmg_e20 0.3.1 module talks directly to the embedded controller. A driver fault can hang the machine. Do not run another controller manager alongside it. Check these values before installing the driver.
+The optional **experimental** xmg_e20 0.4.0 module talks directly to the embedded controller. A driver fault can hang the machine. Do not run another controller manager alongside it. Check these values before installing the driver.
 
 ```sh
 cat /sys/class/dmi/id/{sys_vendor,product_name,board_vendor,board_name,bios_version,ec_firmware_release}
@@ -93,16 +95,16 @@ If the identifiers differ, stop before installing the driver. Choosing the app a
 
 ## Verify the download
 
-The [Arch quick start](README.md#installation) downloads and verifies the bundle automatically. For a manual download, install Cosign 3 and GNU coreutils from a trusted source. On an up-to-date Arch system use `sudo pacman -S --needed cosign coreutils`. From the [0.6.5 release](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/tag/v0.6.5) download **SHA256SUMS**, **SHA256SUMS.sigstore.json** and one project archive into a new, empty folder.
+The [Arch quick start](README.md#installation) downloads and verifies the bundle automatically. For a manual download, install Cosign 3 and GNU coreutils from a trusted source. On an up-to-date Arch system use `sudo pacman -S --needed cosign coreutils`. From the [0.7.0 release](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/tag/v0.7.0) download **SHA256SUMS**, **SHA256SUMS.sigstore.json** and one project archive into a new, empty folder.
 
-* **Arch Linux or CachyOS** uses `xmg-neo-e20-control-center-0.6.5-arch-x86_64.tar.gz`.
-* **Building from source** uses `xmg-neo-e20-control-center-0.6.5-source.tar.gz`. GitHub's automatic source snapshots have different checksums.
+* **Arch Linux or CachyOS** uses `xmg-neo-e20-control-center-0.7.0-arch-x86_64.tar.gz`.
+* **Building from source** uses `xmg-neo-e20-control-center-0.7.0-source.tar.gz`. GitHub's automatic source snapshots have different checksums.
 
 Run both checks from that folder before extracting anything.
 
 ```sh
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity 'https://github.com/Darayavaush-84/XMG-Control-Center-Linux/.github/workflows/release.yml@refs/tags/v0.6.5' \
+  --certificate-identity 'https://github.com/Darayavaush-84/XMG-Control-Center-Linux/.github/workflows/release.yml@refs/tags/v0.7.0' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS &&
   sha256sum --check --strict --ignore-missing SHA256SUMS
 ```
@@ -114,15 +116,15 @@ Extract **only the verified archive**. Choose the matching pair of commands in t
 **Arch bundle**
 
 ```bash
-tar -xzf xmg-neo-e20-control-center-0.6.5-arch-x86_64.tar.gz &&
-  cd xmg-neo-e20-control-center-0.6.5-arch-x86_64
+tar -xzf xmg-neo-e20-control-center-0.7.0-arch-x86_64.tar.gz &&
+  cd xmg-neo-e20-control-center-0.7.0-arch-x86_64
 ```
 
 **Source archive**
 
 ```bash
-tar -xzf xmg-neo-e20-control-center-0.6.5-source.tar.gz &&
-  cd xmg-neo-e20-control-center-0.6.5
+tar -xzf xmg-neo-e20-control-center-0.7.0-source.tar.gz &&
+  cd xmg-neo-e20-control-center-0.7.0
 ```
 
 Keep the original source directory or its verified archive. The source uninstaller checks the file list for that version.
@@ -133,7 +135,7 @@ Use a regular local account on x86_64 Linux with systemd, sudo and polkit. KDE P
 
 * **Arch bundle.** The installer needs Bash, Python 3.11+, pacman, pkexec and bsdtar (libarchive). Pacman resolves application dependencies including WebKitGTK 4.1, GTK 3, libayatana-appindicator, curl, xdg-utils and Cosign.
 * **Driver.** Install DKMS, build tools and matching headers for each installed kernel. Examples include `base-devel`, `dkms`, `linux-cachyos-headers` and `linux-cachyos-lts-headers` on CachyOS. Use `linux-headers` for the standard Arch kernel. Clang-built kernels also need clang, llvm and lld.
-* **Source.** Use a writable system installation, recent stable Rust and Cargo, C and C++17 compilers, make, pkg-config, CMake 3.18+, GTK 3 and WebKitGTK 4.1 development files, libayatana-appindicator3, Qt and LayerShellQt 6.6+, OpenGL, Wayland and xkbcommon. Install Bash, Python 3.11+, curl, Cosign 3, xdg-utils, Node.js 22+, dbus-daemon, desktop-file-utils and xmllint. Cargo needs a network connection or a populated cache. Other distributions have not been tested.
+* **Source.** Use a writable system installation, recent stable Rust and Cargo, C and C++17 compilers, make, pkg-config, CMake 3.18+, GTK 3 and WebKitGTK 4.1 development files, libayatana-appindicator3, Qt and LayerShellQt 6.6+, KF6 IdleTime (Arch package `kidletime`), OpenGL, Wayland and xkbcommon. Install Bash, Python 3.11+, curl, Cosign 3, xdg-utils, Node.js 22+, dbus-daemon, desktop-file-utils and xmllint. Cargo needs a network connection or a populated cache. Other distributions have not been tested.
 
 For the driver, run `uname -r` and check that `/lib/modules/$(uname -r)/build/.config` exists for that kernel. A readable configuration file alone does not guarantee a successful build. If you have just replaced your kernel and its headers, reboot into the matching kernel before installing. [Arch and CachyOS package commands](README.md#installation-options)
 
@@ -159,11 +161,11 @@ The first command only checks prerequisites and conflicts. The second tests the 
 
 The app installs a udev rule for the active local session to access the ITE keyboard (048d:6004, revision 0003, interface 01). The driver enables restricted controls and registers the installing account in `/etc/xmg-e20.user`. An active local session for that account can change profiles and select preset CPU limits. Some actions, including a fan curve trial, still require administrator approval.
 
-The app adds desktop entries in `/etc/xdg/autostart`. The optional driver installs its module sources under `/usr/src/xmg-e20-0.3.1` and loads at boot. The source installer records its files in `/var/lib/xmg-control-center/installed.json`.
+The app adds desktop entries in `/etc/xdg/autostart`. The optional driver installs its module sources under `/usr/src/xmg-e20-0.4.0` and loads at boot. The source installer records its files in `/var/lib/xmg-control-center/installed.json`.
 
 ### Verify the installation
 
-Check `dkms status` before rebooting with the driver. If a build failed, inspect the build log under `/var/lib/dkms/xmg-e20/0.3.1` and correct the kernel headers. Pacman may already have registered the package. A failed source install can retain module sources if DKMS cleanup fails. After resolving the DKMS error, retry `./install.sh --remove` from the same source folder.
+Check `dkms status` before rebooting with the driver. If a build failed, inspect the build log under `/var/lib/dkms/xmg-e20/0.4.0` and correct the kernel headers. Pacman may already have registered the package. A failed source install can retain module sources if DKMS cleanup fails. After resolving the DKMS error, retry `./install.sh --remove` from the same source folder.
 
 Reboot after installation. Run `xmg-control-center --diagnose`, then open **XMG Control Center** from Plasma. The tray and indicator start at sign-in. Workload switching and restoring personal settings are opt-in.
 
@@ -175,33 +177,35 @@ xmg-profile-osd --version
 cat /sys/module/xmg_e20/version
 ```
 
-For this release the first two report 0.6.5 and the third reports 0.3.1. The DKMS package version follows the app, while the kernel module has its own version. If the third command fails, check `dkms status`, `modinfo xmg_e20` and the kernel log for build or signing errors.
+For this release the first two report 0.7.0 and the third reports 0.4.0. The DKMS package version follows the app, while the kernel module has its own version. If the third command fails, check `dkms status`, `modinfo xmg_e20` and the kernel log for build or signing errors.
 
 ## Upgrading
 
-For a pacman installation, open **Settings → General → Updates**. When a newer signed release is available, choose **Install update** and confirm the version. Approve the system authentication prompt. The app checks the archive digest and asks pacman to update only the installed XMG packages. It removes its temporary files after completion, cancellation or failure. Wait for any fan trial and recovery to finish before starting. Check the result before restarting the computer.
+For a pacman installation, open **Settings → General → Updates**. When a newer signed release is available, choose **Install update** and confirm the version. Approve the system authentication prompt. The app checks the archive digest and asks pacman to upgrade only outdated, installed XMG packages. It checks the exact module on disk and the DKMS registration for each kernel. If that check fails, use the matching single-file installer to repair the build before rebooting. It removes its temporary files after completion, cancellation or failure. Wait for any fan trial and recovery to finish before starting. Check the result before restarting the computer.
 
 For a manual upgrade, choose **Quit** in the tray first. Closing the window normally leaves the app running.
 
-For a pacman installation, verify the new bundle as above. Check which packages you have with `pacman -Q xmg-neo-e20-control-center` and `pacman -Q xmg-e20-dkms`. The second package is optional. From the extracted bundle, use the example matching your installation. These filenames apply to 0.6.5-4.
+For a pacman installation, verify the new bundle as above. Check which packages you have with `pacman -Q xmg-neo-e20-control-center` and `pacman -Q xmg-e20-dkms`. The second package is optional. From the extracted bundle, use the example matching your installation. These filenames apply to 0.7.0-1.
 
-**App only**, including installations that already have module 0.3.1 from package 0.6.1-1.
+**App only**. This preserves an app-only setup. To enable battery profile commands on an earlier installation with the driver, upgrade both packages and reboot.
 
 ```sh
 sha256sum --strict -c packages.sha256 &&
-  sudo pacman -U ./xmg-neo-e20-control-center-0.6.5-4-x86_64.pkg.tar.zst
+  sudo pacman -U ./xmg-neo-e20-control-center-0.7.0-1-x86_64.pkg.tar.zst
 ```
 
 **App and existing driver**, in one transaction.
 
 ```sh
 sha256sum --strict -c packages.sha256 &&
-  sudo pacman -U ./xmg-neo-e20-control-center-0.6.5-4-x86_64.pkg.tar.zst ./xmg-e20-dkms-0.6.5-4-x86_64.pkg.tar.zst
+  sudo pacman -U ./xmg-neo-e20-control-center-0.7.0-1-x86_64.pkg.tar.zst ./xmg-e20-dkms-0.7.0-1-x86_64.pkg.tar.zst
 ```
 
 Sign out and back in to restart the KDE indicator. If you updated the driver, check DKMS and reboot. The AUR package named `xmg-control-center` targets a different laptop. Check the origin of any existing installation before migrating.
 
 For a source installation, remove the previous version with its own installer first. Personal preferences remain in your home directory.
+
+Before downgrading to 0.6.x, turn off workload switching on battery to remove the optional `battery` field from `gaming.json`.
 
 ## Removal
 
@@ -249,4 +253,4 @@ Uninstallation keeps your profiles, lighting choices, update preferences and Lin
 
 ## Development
 
-From the source archive, `./install.sh --build` builds and runs tests without installing. On Arch, `packaging/package.sh` builds the single-file installer and its checksum, both archives, PKGBUILD and SHA256SUMS in `dist/0.6.5-4/`. Use a baseline Arch x86-64 build environment. On an optimized host, `XMG_CRT_DIR` can point to a directory containing the generic Arch glibc Scrt1.o. The packaging script checks the KDE indicator's ISA requirement.
+From the source archive, `./install.sh --build` builds and runs tests without installing. On Arch, `packaging/package.sh` builds the single-file installer and its checksum, both archives, PKGBUILD and SHA256SUMS in `dist/0.7.0-1/`. Use a baseline Arch x86-64 build environment. On an optimized host, `XMG_CRT_DIR` can point to a directory containing the generic Arch glibc Scrt1.o. The packaging script checks the KDE indicator's ISA requirement.

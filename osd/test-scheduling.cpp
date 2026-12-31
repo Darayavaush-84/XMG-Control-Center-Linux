@@ -188,6 +188,7 @@ void matrix()
     const std::array<Maybe,4> modes{M::Balanced, M::Enthusiast, M::Overboost, Maybe{}};
     const QStringList profiles{"balanced", "performance", "power-saver", "", "bogus"};
     int cases = 0, commands = 0;
+    for (const auto &initial : {"0","1"})
     for (const auto &changed : modes)
     for (const auto &observed : modes)
     for (const auto &limits : modes)
@@ -198,11 +199,12 @@ void matrix()
     for (const auto &paired : {false,true})
     for (auto t : {649,650,3150,3151,50000}) {
         Scheduler s;
-        s.changed(0, changed, "1", enabled, before, paired);
+        s.changed(0, changed, initial, enabled, before, paired);
         const auto command = s.dispatch(t, active, power, rule, observed, limits);
         const auto target = changed == M::Overboost ? "performance" : "balanced";
-        const bool eligible = changed && changed == observed && changed == limits &&
-              !paired && QByteArray(power) == "1" && QByteArray(rule) == "1\n" &&
+        const bool eligible = changed && changed == observed &&
+              (QByteArray(initial) == "0" || changed == limits) &&
+              !paired && QByteArray(power) == initial && QByteArray(rule) == "1\n" &&
               (before == "power-saver" || before == "performance" || before == "balanced") &&
               active == before && target != active && t >= 650 && t <= 3150;
         CHECK(command == (eligible ? QString(target) : QString()));
@@ -210,7 +212,7 @@ void matrix()
         ++cases;
     }
     std::printf("%d decisions, %d permitted, no unexpected or missing writes\n", cases, commands);
-    CHECK(cases == 192000 && commands == 12);
+    CHECK(cases == 384000 && commands == 60);
 }
 }
 

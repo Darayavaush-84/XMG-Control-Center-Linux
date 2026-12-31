@@ -240,6 +240,28 @@ int sessionScenario(const LinuxProfiles &profiles, TrayNotifier &notifier, FakeT
     poll(75575);
     fire(76225);
     REQUIRE(previous == shown && profiles.active() == "performance" && writes() == 6);
+    // A real supply edge selects the saved Linux policy first. The next
+    // confirmed button press wins even though both modes share 50/50 W.
+    REQUIRE(put(ac, "0") && set("balanced", "50000000", "50000000"));
+    poll(77000);
+    poll(79500);
+    REQUIRE(writes() == 7 && action("Commit"));
+    poll(79775);
+    REQUIRE(profiles.active() == "power-saver");
+    REQUIRE(set("overboost", "50000000", "50000000"));
+    poll(81100);
+    poll(81400);
+    fire(82050);
+    REQUIRE(writes() == 8 && action("Commit"));
+    poll(82325);
+    REQUIRE(profiles.active() == "performance");
+    REQUIRE(set("enthusiast", "50000000", "50000000"));
+    poll(83000);
+    poll(83300);
+    fire(83950);
+    REQUIRE(writes() == 9 && action("Commit"));
+    poll(84225);
+    REQUIRE(profiles.active() == "balanced");
     std::puts("Integrated session: startup overlap, two manual changes, missing PL2, AC/battery, resume and delayed preset verified");
     return 0;
 }

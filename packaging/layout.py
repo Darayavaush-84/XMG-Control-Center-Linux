@@ -9,7 +9,7 @@ import stat
 import subprocess
 import sys
 
-DRIVER_VERSION = "0.3.1"
+DRIVER_VERSION = "0.4.0"
 # Explicit source list shared by DKMS, both installers and the source archive.
 # A local Kbuild (including generated *.mod.c) must never change this list.
 MODULE_FILES = (

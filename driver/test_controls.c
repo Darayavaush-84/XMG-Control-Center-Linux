@@ -33,7 +33,7 @@ static bool ac;
 struct e20 {
 	u8 reg[0x900];
 	int ops, writes, fail_at, unplug_at, corrupt_at, lost_at;
-	int key_at, external_at, timeout_at, fail_errno;
+	int plug_at, key_at, external_at, timeout_at, fail_errno;
 	unsigned int delay_ticks;
 	bool stuck;
 };
@@ -68,6 +68,8 @@ static int operation(struct e20 *ec)
 	jiffies += ec->delay_ticks ? ec->delay_ticks : 5;
 	if (ec->unplug_at == ec->ops)
 		ac = false;
+	if (ec->plug_at == ec->ops)
+		ac = true;
 	if (ec->key_at == ec->ops)
 		ec->reg[0x751] = 0x30;
 	if (ec->external_at == ec->ops)

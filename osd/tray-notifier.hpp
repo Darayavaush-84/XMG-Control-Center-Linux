@@ -23,16 +23,23 @@ public:
             SLOT(changed(QString,QVariantMap,QStringList)));
     }
 
-    void refresh() const
+    // No activity data or key codes cross the session bus.
+    void refresh() const { notify(QStringLiteral("Refresh")); }
+    void idleStarted() const { notify(QStringLiteral("IdleStarted")); }
+    void resumed() const { notify(QStringLiteral("ActivityResumed")); }
+
+private:
+    void notify(const QString &method) const
     {
         const auto name = QStringLiteral("local.xmg.ControlCenter");
         auto m = QDBusMessage::createMethodCall(name, QStringLiteral("/local/xmg/ControlCenter"),
-                                               name, QStringLiteral("Refresh"));
+                                               name, method);
         m.setAutoStartService(false);
         m.setInteractiveAuthorizationAllowed(false);
         session.send(m);
     }
 
+public:
     void observed(const QString &active)
     {
         if (active == last || !knownProfile(active)) return;

@@ -117,10 +117,20 @@ class TestInstall(unittest.TestCase):
     def test_documents(self):
         layout.install(False)
         root = self.base / "usr/share/doc/xmg-control-center"
-        for target in sorted(set(re.findall(r'\]\(([^)]+)\)', (root / "README.md").read_text()))):
-            if not target.startswith(("https://", "http://")):
-                with self.subTest(target=target):
-                    self.assertTrue((root / target.split("#")[0]).is_file())
+        for doc in sorted(root.rglob("*.md")):
+            for target in sorted(set(re.findall(r'\]\(([^)]+)\)', doc.read_text()))):
+                if target.startswith(("https://", "http://")):
+                    continue
+                with self.subTest(doc=doc.relative_to(root), target=target):
+                    name, _, anchor = target.partition("#")
+                    dest = doc.parent / name if name else doc
+                    self.assertTrue(dest.is_file())
+                    if anchor:
+                        headings = re.findall(r"^#{1,6} +(.+)$", dest.read_text(), re.M)
+                        self.assertIn(anchor, {
+                            re.sub(r"[^\w -]", "", h.lower()).strip().replace(" ", "-")
+                            for h in headings
+                        })
         layout.uninstall()
 
     def test_add_failure_does_not_remove_another_dkms_registration(self):

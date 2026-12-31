@@ -96,6 +96,10 @@ fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(super) enum Change {
+    AutomaticBattery {
+        revision: String,
+        enabled: bool,
+    },
     ToggleAutomatic {
         revision: String,
         enabled: bool,
@@ -314,6 +318,10 @@ impl Change {
 
     pub fn execute_single(self, q: &Queue) -> Outcome<&'static str> {
         let action = match self {
+            Self::AutomaticBattery { revision, enabled } => {
+                q.automatic.battery(&revision, enabled)?;
+                return Ok(tr::confirmed());
+            }
             Self::ToggleAutomatic { revision, enabled } => {
                 q.automatic.toggle(&revision, enabled)?;
                 return Ok(tr::confirmed());

@@ -24,7 +24,10 @@ fn timing(count: u64, total: u64, peak: u64) -> Option<Option<[f64; 2]>> {
 
 impl DriverStats {
     pub fn read() -> Option<Self> {
-        if e20::loaded_version().as_deref() != Some(e20::DRIVER_VERSION) {
+        if !matches!(
+            e20::loaded_version().as_deref(),
+            Some("0.3.1" | e20::DRIVER_VERSION)
+        ) {
             return None;
         }
         Self::parse(&read_trim(&e20::device_path()?.join("xmg_stats"))?)

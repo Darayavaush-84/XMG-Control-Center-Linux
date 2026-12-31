@@ -31,6 +31,12 @@ class TestProfile(unittest.TestCase):
                 self.exec.assert_called_once_with(ep.CONTROL, [ep.CONTROL, new, old], {})
                 self.exec.reset_mock()
 
+    def test_battery_is_a_separate_profile_request(self):
+        args = ["enthusiast", "balanced", "battery"]
+        ep.main(args)
+        self.exec.assert_called_once_with(ep.CONTROL, [ep.CONTROL, *args], {})
+        self.assertEqual(ep.main(["auto", "balanced", "battery"]), 2)
+
     def test_denies_fans_and_untrusted_arguments(self):
         for arg in ("auto", "boost", "", "balanced\n", "--help", "../e20-control",
                     "overboost boost", "enthusiast ", "0x751"):

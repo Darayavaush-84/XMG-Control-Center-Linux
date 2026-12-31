@@ -1,8 +1,8 @@
-# XMG Control Center 0.6.5 user guide
+# XMG Control Center 0.7.0 user guide
 
 [Install or remove](INSTALL.md) · [Hardware compatibility](README.md#tested-hardware) · [Driver reference](driver/README.md) · [KDE indicator](osd/README.md) · [Release notes](CHANGELOG.md)
 
-This guide covers the XMG NEO 15 (E20) on KDE Plasma Wayland. Run the app as your regular user. Dedicated E20 helpers handle privileged requests. Version 0.6.5 ships with kernel module 0.3.1 and can use compatible functions of 0.2.0, 0.2.1 and 0.3.0.
+This guide covers the XMG NEO 15 (E20) on KDE Plasma Wayland. Run the app as your regular user. Dedicated E20 helpers handle privileged requests. Version 0.7.0 ships with experimental kernel module 0.4.0 and can use compatible functions of 0.2.0, 0.2.1, 0.3.0 and 0.3.1.
 
 ## Getting started
 
@@ -52,9 +52,13 @@ In **Performance**, select a hardware mode. The Overview shows the active mode a
 
 These limits apply on AC power. Actual consumption varies with demand. The physical button works with the window closed. On Plasma Wayland, a two-second overlay shows the confirmed mode in the top left. Preview it without changing modes with `xmg-profile-osd --preview Balanced`. See [how the indicator detects changes](osd/README.md).
 
-The app requires AC power, automatic fans, local access, a writable controller and consistent profile and limit readings to switch XMG modes. Without the module, the tested laptop may display a read-only estimate. The authorized local user can select a mode through the restricted helper and polkit. The app leaves the BIOS and voltages untouched.
+On battery, manual selection from the window, tray or a personal profile requires module 0.4.0 and its matching helpers. The app and driver require the observed 50/50 W CPU limits, automatic fans and stable power. Balanced and Overboost have both reported this pair. Only direct controller readings identify the mode. A different or unavailable limit blocks software switching. Firmware and GPU power limits still apply. On the tested E20, the tray switched from Overboost to Enthusiast on battery. With workload switching enabled for battery use, the laptop returned to Balanced after about 63 seconds of low activity.
+
+All software changes require automatic fans, local access, a writable controller and consistent profile and limit readings. Without the module, the tested laptop may display a read-only estimate. The authorized local user can select a mode through the restricted helper and polkit. The app leaves the BIOS and voltages untouched.
 
 ### Automatic workload switching
+
+**Adjust the XMG profile to the workload on battery too** is off by default. It requires the main workload switch and the 0.4.0 module. Enable both to use the same rules on battery. This can shorten runtime. Keeping the battery option off still lets the app detect button changes and yield to a manual choice. The app discards earlier load samples and restoration targets when the power source changes.
 
 In **Performance**, turn on **Adjust the XMG profile to the workload**. It starts off on a new installation. Upgrades keep your previous choice. The app uses sensor readings without looking at running programs. Use **Manage** to adjust the thresholds and timing or restore defaults. Saving rules does not change the switch.
 
@@ -66,7 +70,7 @@ In **Performance**, turn on **Adjust the XMG profile to the workload**. It start
 | Overboost → Enthusiast | CPU below 35% with continuing activity | 40 s |
 | Either higher mode → Balanced | CPU below 12%, no sustained GPU demand and no saturated thread | 60 s |
 
-The first sample sets a baseline. The observation interval is about two seconds plus read latency. Timers measure valid workload intervals and exclude command latency. The app waits through the first 90 seconds of boot and any login power restoration. It does not switch on battery. After resume it needs fresh readings. A failed attempt starts a cooldown of at least 60 seconds before another rise.
+The first sample sets a baseline. The observation interval is about two seconds plus read latency. Timers measure valid workload intervals and exclude command latency. The app waits through the first 90 seconds of boot and any login power restoration. After resume it needs fresh readings. A failed attempt starts a cooldown of at least 60 seconds before another rise.
 
 <details>
 <summary>How the CPU and GPU thresholds work</summary>
@@ -112,7 +116,7 @@ Drag **Screen brightness** or use the arrow keys. PowerDevil changes the interna
 
 **Power → Linux profiles** applies a manual Linux selection immediately. Two optional rules use the Power Profiles D-Bus service and the [KDE indicator](osd/README.md).
 
-* **Sync with XMG** follows the next hardware change on AC, including a button press. Balanced and Enthusiast select Linux Balanced. Overboost selects Performance.
+* **Sync with XMG** follows the next confirmed hardware change on AC or battery, including a button press. Balanced and Enthusiast select Linux Balanced. Overboost selects Performance.
 * **Switch the Linux profile when the power source changes** lets you select AC and battery policies. Save the rule. The indicator waits for a stable transition lasting 2.5 seconds, even after quitting the app. At sign-in the rule applies only with Linux profile restoration enabled. A later XMG sync can supersede it.
 
 **Battery** shows charge, capacity, reported health, estimates and electrical readings in [Linux power supply units](https://docs.kernel.org/power/power_supply_class.html). Estimates depend on workload and disappear when flow is zero or data is inconsistent. The ≈ symbol marks power calculated from voltage and current.
@@ -129,11 +133,21 @@ The tested ITE 8291 reports its effect and level but cannot read back a solid co
 
 **Keep keyboard backlight on** prevents idle timeout on AC power with automatic fans. If the light is already off, press a key and turn it on. You can still turn it off manually. This option starts disabled, requires administrator approval and applies system-wide even after closing the app or rebooting. On battery the firmware timer applies. If the driver suspends this feature after an error, turn it off and check the driver before enabling it again.
 
-With module 0.3.0 or 0.3.1 the app can pause the driver's timer checks after a confirmed manual switch-off, without changing your preference. Turning the light back on resumes checks. The driver forgets this hint on resume. It may miss changes made by other tools.
+With module 0.3.0, 0.3.1 or 0.4.0 the app can pause the driver's timer checks after a confirmed manual switch-off, without changing your preference. Turning the light back on resumes checks. The driver forgets this hint on resume. It may miss changes made by other tools.
 
-**Restore backlight on battery** is a separate option for the ITE keyboard with module 0.3.0 or 0.3.1. It starts disabled. With the app open or in the tray, it can restore a previously lit keyboard after unplugging AC or waking on battery. It leaves an already lit keyboard alone and respects a confirmed switch-off from the app, tray or a personal profile. When AC returns or the laptop wakes on AC, restoration depends on the keep-awake option.
+**Restore backlight on battery** is a separate option for the ITE keyboard with module 0.3.0, 0.3.1 or 0.4.0. It starts disabled. With the app open or in the tray, it can restore a previously lit keyboard after unplugging AC or waking on battery. It leaves an already lit keyboard alone and respects a confirmed switch-off from the app, tray or a personal profile. When AC returns or the laptop wakes on AC, restoration depends on the keep-awake option.
 
-The app remembers the last positive level for the session. After unlock, it retries pending USB reads for up to 90 seconds. It never repeats an uncertain write. The `keyboard-battery` preference leaves colour and login settings unchanged.
+Keep the app running in the tray for wake restoration. The app remembers the last positive brightness and any known colour or effect for this session. If the controller retains its mode and drops the level to zero, the app restores brightness alone. If the ITE 8291 revision 0003 returns the specific dark startup report observed after sleep, the app can also restore the last known style. With no known style it requests brightness alone.
+
+The startup report `88 00 05 05 XX 08 01 00` accepts a brightness byte from `00` to `32` in hexadecimal (0 to 50). All seven other bytes must match. A positive level prevents automatic wake restoration. Level zero still requires a previously lit keyboard and the relevant power option. No report with control byte zero can confirm a write.
+
+At session start the device can confirm RGB mode and brightness, but it cannot report the actual colour. The app can reuse a saved login colour only when keyboard restoration at login is enabled, the setting was on, and both the mode and positive brightness match. A saved preference by itself cannot switch on a dark keyboard during wake restoration.
+
+After one minute of inactivity the KDE indicator asks the running app to check whether the keyboard is lit. When activity resumes, the app checks again, including at the lock screen. If the level dropped to zero, it can restore a previously observed positive level. This uses **Restore backlight on battery** when unplugged and **Keep keyboard backlight on** on AC. The app reads no keystrokes. For an idle return it waits up to ten seconds for device access. Keep the indicator running and use the app to turn the light off intentionally. Changes from unrelated tools may be indistinguishable from a timeout.
+
+In one battery test on the E20, the keyboard went dark after about ten minutes without sleep. Pressing Shift at the lock screen restored brightness to 50/50 within about four seconds. In a separate test the keyboard stayed dark after a deliberate switch-off from the tray.
+
+The app waits up to 90 seconds after detecting a wake or power change for USB access to return. It checks power and the keyboard report again before sending a command. It never repeats a write after losing confirmation. The `keyboard-battery` option and login preferences remain separate.
 
 ### Front light bar
 
@@ -180,17 +194,17 @@ The factory view compares three families and three profiles on EC 1.18. Selectin
 
 ## Controller diagnostics
 
-For a laptop without the E20 driver, see [standalone hardware diagnostics](INSTALL.md#hardware-diagnostics). The guided tests include ACPI notifications if the kernel exposes them.
-
-The diagnostics page and `xmg-control-center --diagnose` show the last rejected ITE keyboard lighting report when available. They distinguish reading the initial state from checking a change. After resume, the app recognises the known dark startup state and respects a manual switch-off.
-
 **System → EC diagnostics** takes one sample when opened. Choose **Read EC again** for another. Reads happen sequentially and can reflect different instants. The controller filters temperature readings, so they can differ from general system sensors.
 
 The GPU path can reuse the previous reading or substitute 32 after ten invalid responses. When uncertain, the app shows a raw value, counter `069D` and bit `GC6I` instead of a temperature in °C. A value of 32 alone does not trigger a warning. A zero in both `gpu_misses` and `gpu_skip` cannot prove freshness. Controller requests remain visible even when the temperature is uncertain.
 
 A possible EC constraint means the aggregate code and two secondary limits match a firmware table entry. This is one input to the CPU limit calculation. The EC's PL1 and PL2 fields are separate. An inactive secondary constraint does not rule out other limits. CPU and GPU codes are status values. If reads disagree, the app shows both raw values.
 
-With module 0.3.1, the diagnostics page and `xmg-control-center --diagnose` include WMI operation counts, errors, mean and peak transaction time, wait time and fan recovery attempts. Reading these in-memory statistics adds no WMI traffic.
+With module 0.3.1 or 0.4.0, the diagnostics page and `xmg-control-center --diagnose` include WMI operation counts, errors, mean and peak transaction time, wait time and fan recovery attempts. Reading these in-memory statistics adds no WMI traffic.
+
+If the ITE keyboard returns an unrecognised lighting report, the same page and `--diagnose` show the last rejected eight bytes in hexadecimal. The label distinguishes an initial reading from a write confirmation. A rejected reading cannot trigger a lighting command. An invalid confirmation does not trigger a retry.
+
+The app keeps only the last such report in the private session file `$XDG_RUNTIME_DIR/xmg-ite-rejected.json` when available. It contains the lighting response and the stage of the operation. It contains no keystrokes or device identifiers. A later successful reading leaves this diagnostic available for troubleshooting. Read-only checks do not replace the session file.
 
 ### Optional trace
 
@@ -228,7 +242,7 @@ A system setting takes priority over its matching KDE restore entry until you se
 
 In **Settings → Startup and login**, enable **Restore settings**, select the keyboard, light bar, display, XMG profile, Linux profile or CPU ceiling individually and choose **Save login**. The first save records current values. Confirmed app commands update selected items. Save again to capture external changes such as a button press. Previews and temporary fan commands are excluded.
 
-The keyboard can report effects but cannot read back a solid colour. To save an existing colour, select it and choose **Apply colour** after enabling restoration. The last confirmed style and positive level are stored separately from the off state. Battery restoration skips the light bar and XMG profile.
+The keyboard can report effects but cannot read back a solid colour. To save an existing colour, select it and choose **Apply colour** after enabling restoration. The last confirmed style and positive level are stored separately from the off state. Login restoration on battery skips the light bar and XMG profile.
 
 Plasma runs `/etc/xdg/autostart/xmg-control-center-restore.desktop` once without a window. With no enabled preference it issues no commands. Preferences live in `login.json`. The following switches have different effects.
 

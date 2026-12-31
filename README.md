@@ -37,7 +37,7 @@ This command runs the [installer from main](https://github.com/Darayavaush-84/XM
 | Let the workload choose a mode | Adjustable CPU and GPU thresholds, timing and manual override |
 | Match Linux power settings to the laptop | Optional XMG sync and separate rules for AC and battery |
 | Save personal profiles | Up to 24 combinations of power settings, CPU frequency cap, display brightness and lighting |
-| Control lighting | Keyboard colours, effects and brightness, an AC keep-awake option and a separate front light bar |
+| Control lighting | Keyboard colours, effects and brightness, an AC keep-awake option, optional restoration after inactivity on battery and a separate front light bar |
 | Monitor the hardware | Temperatures, fan speeds, thermal throttling, power limits and controller response times |
 | Compare and test fan curves | **Experimental.** One shared five-point Balanced curve for 30 seconds. No independent fan curves. |
 | Restore settings at login and check for updates | Select what to restore. The app verifies signed releases before offering downloads. |
@@ -73,9 +73,13 @@ Other RAM or storage configurations of the same E20 should work if all [driver c
 
 ## Installation options
 
+**Version 0.7.0** · [Single-file installer](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-0.7.0.run) · [Installer SHA-256](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-0.7.0.run.sha256) · [Arch bundle](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-neo-e20-control-center-0.7.0-arch-x86_64.tar.gz) · [Source](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-neo-e20-control-center-0.7.0-source.tar.gz) · [SHA256SUMS](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/SHA256SUMS) · [Signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/SHA256SUMS.sigstore.json)
+
+The signed manifest covers both archives and PKGBUILD. The separate installer checksum detects transfer errors. See [verification instructions](INSTALL.md#verify-the-download).
+
 Setup selects the kernel headers, installs dependencies and checks the driver build for each detected kernel. Use one controller manager at a time. Secure Boot may require [module signing](INSTALL.md#requirements).
 
-* **Local installer**. If you already have a trusted copy of `xmg-0.6.5.run`, run `bash xmg-0.6.5.run` from its folder. It includes both packages and the diagnostic tool.
+* **Local installer**. If you already have a trusted copy of `xmg-0.7.0.run`, run `bash xmg-0.7.0.run` from its folder. It includes both packages and the diagnostic tool.
 * **Extracted Arch bundle**. After [verifying the archive](INSTALL.md#verify-the-download), run `bash setup.sh --local` in the extracted folder.
 * **Other models**. Run the [Linux diagnostic tool](INSTALL.md#hardware-diagnostics) to help me assess your laptop. **I can’t guarantee support for models I don’t own.** See the <a href="#faq">FAQ</a> before sharing a report.
 
@@ -119,7 +123,7 @@ For the app alone, omit `--driver` from both commands. For a build and tests wit
 
 ## Updating
 
-**Settings → General → Updates** checks GitHub daily, including while the app runs in the tray. You can turn automatic checks off or select **Check now**. The app verifies the signature against the exact release tag and workflow. For pacman installations, choose **Install update** and approve the administrator prompt. Only installed XMG packages are updated. The app checks the archive digest and removes temporary files afterwards. Manual downloads stay in `~/Downloads`.
+**Settings → General → Updates** checks GitHub daily, including while the app runs in the tray. You can turn automatic checks off or select **Check now**. The app verifies the signature against the exact release tag and workflow. For pacman installations, choose **Install update** and approve the administrator prompt. Only installed XMG packages are updated. After a driver upgrade, check DKMS and reboot to load the new module. The app checks the archive digest and removes temporary files afterwards. Manual downloads stay in `~/Downloads`.
 
 * On **Arch or CachyOS**, wait for fan trials to finish, choose **Quit** in the tray and [upgrade the installed packages with pacman](INSTALL.md#upgrading). If both the app and driver are installed through pacman, you can also rerun the <a href="#installation">one-line installer</a>.
 * For a **source installation**, use the old version's installer to remove it before installing the new version. Your preferences stay in your home directory.
@@ -143,7 +147,7 @@ Enable **Performance → Adjust the XMG profile to the workload**. On AC with au
 
 **A manual choice takes priority**, including one detected from the laptop button. The app watches sensor readings without looking up running games. Workload switching is off by default. Once enabled, it runs in the tray.
 
-Turn on **Power → Linux profiles → Sync with XMG** to have Linux follow the next hardware change on AC. The [KDE indicator](osd/README.md) shows the confirmed mode for two seconds even after you quit the app.
+Turn on **Power → Linux profiles → Sync with XMG** to have Linux follow the next confirmed hardware change on AC or battery. The [KDE indicator](osd/README.md) shows the confirmed mode for two seconds even after you quit the app.
 
 | XMG mode | CPU limits on AC (PL1 / PL2) | Linux profile with sync enabled |
 | :--- | :--- | :--- |
@@ -151,7 +155,7 @@ Turn on **Power → Linux profiles → Sync with XMG** to have Linux follow the 
 | Enthusiast | 55 / 80 W | Balanced |
 | Overboost | 120 / 120 W | Performance |
 
-Enthusiast raises the hardware limits while keeping the desktop's balanced policy. The app shows actual CPU power separately.
+On battery, the experimental E20 module 0.4.0 supports manual profile selection from the app and tray. **Adjust the XMG profile to the workload on battery too** is a separate option, off by default. A manual button press still turns off workload switching and shows a notice in KDE. On the tested E20, CPU limits remained at 50/50 W in all three modes on battery. Selecting Overboost does not override firmware limits.
 
 ## Performance benchmarks
 

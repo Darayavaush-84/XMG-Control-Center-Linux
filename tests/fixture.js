@@ -30,6 +30,7 @@ const fixture = (() => {
     customRevision: 'p0',
     customInvalid: false,
     automatic: {
+      battery: false,
       owner: true,
       enabled: false,
       persisted: false,
@@ -83,14 +84,14 @@ const fixture = (() => {
       },
     },
   };
-  const hw = { mode: 'Balanced', fan: 'auto', status: 'ready', writable: true, trial: { status: 'idle' } };
+  const hw = { batteryProfiles: true, mode: 'Balanced', fan: 'auto', status: 'ready', writable: true, trial: { status: 'idle' } };
   const source = {
     model: 'XMG NEO (CML/E20)',
     board: 'GMxMPxW',
     bios: 'N.1.06',
     ec: '1.18',
     kernel: '7.3.9-1-cachyos',
-    driver: '0.2.0',
+    driver: '0.4.0',
     localProfiles: true,
     uptime: 7854,
     ac: true,
@@ -151,7 +152,8 @@ const fixture = (() => {
     const n = ++step;
     const wave = (a, b) => Math.sin(n * a) + Math.cos(n * b) + Math.sin(n * 2.7 + a) * 0.8;
     const load = modes.indexOf(hw.mode);
-    source.limits = limits[hw.mode];
+    source.limits = source.ac ? limits[hw.mode] : ['50 W', '50 W'];
+    hw.batteryReady = !source.ac && hw.batteryProfiles;
     source.cpu.average5s = 47;
     source.cpu.temp = Math.round(52 + wave(0.32, 0.68) * 2.5 + load * 3);
     source.cpu.clock = 2870 + Math.round(wave(0.14, 0.79) * 350);
@@ -161,12 +163,12 @@ const fixture = (() => {
     source.memory.used = 10.4 + wave(0.18, 0.67) * 0.22;
     const seconds = Math.max(0, Math.ceil((stopAt - Date.now()) / 1000));
     hw.fan = seconds ? 'curve' : driverBoost ? 'boost' : 'auto';
-    hw.estimate = hw.mode;
+    hw.estimate = source.ac ? hw.mode : null;
     hw.trial = seconds ? { status: 'active', seconds, points: trialPoints } : { status: 'idle' };
-    hw.profiles = hw.fan === 'auto' ? modes.filter((v) => v !== hw.mode) : [];
-    hw.canTest = hw.fan === 'auto' && hw.mode === 'Balanced';
+    hw.profiles = hw.fan === 'auto' && (source.ac || hw.batteryReady) ? modes.filter((v) => v !== hw.mode) : [];
+    hw.canTest = source.ac && hw.fan === 'auto' && hw.mode === 'Balanced';
     hw.canStop = seconds > 0;
-    hw.canStyle = hw.fan === 'auto';
+    hw.canStyle = source.ac && hw.fan === 'auto';
     hw.auto = driverBoost && !seconds;
     source.fans = driverBoost
       ? [5050, 5100]
@@ -206,11 +208,13 @@ const fixture = (() => {
         if (p.xmg || p.linux) settings.automatic.enabled = settings.automatic.persisted = false;
         break;
       }
+      case 'automaticBattery':
       case 'automaticRules':
       case 'toggleAutomatic': {
         const a = settings.automatic;
         if (a.revision !== change.revision) throw Error('Stale rules');
         if (change.kind === 'toggleAutomatic') a.enabled = a.persisted = change.enabled;
+        else if (change.kind === 'automaticBattery') a.battery = change.enabled;
         else a.rules = copy(change.rules);
         a.revision = 'a' + ++automaticRevision;
         break;
@@ -354,5 +358,7 @@ const fixture = (() => {
       },
     };
   }
-  return { sample, controls, apply, inspect, simulateDriverBoost() { driverBoost = true; } };
+  return { sample, controls, apply, inspect,
+    supply(ac, supported = true) { source.ac = ac; hw.batteryProfiles = supported; },
+    simulateDriverBoost() { driverBoost = true; } };
 })();

@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 pub(super) struct Queue {
     pub automatic: Automatic,
     pub light: super::resume::Light,
+    pub idle: super::resume::Idle,
     pub scheduler: Scheduler,
     pub io: Mutex<[Option<Instant>; 4]>,
     pub login: Mutex<()>,
@@ -95,6 +96,7 @@ impl Queue {
             | Change::QuickProfile { .. }
             | Change::Linux { .. }
             | Change::Preset { .. }
+            | Change::AutomaticBattery { .. }
             | Change::ToggleAutomatic { .. }
             | Change::RetryRestore { .. } => Priority::Manual,
             _ => Priority::Action,
