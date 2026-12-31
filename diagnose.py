@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Local XMG inventory and guided observations. No device writes or automatic uploads."""
 import argparse
+from collections import deque
 import hashlib
 import json
 import os
@@ -17,6 +18,7 @@ import time
 import zipfile
 
 VERSION = "1.0"
+TIMELINE_LIMIT = 1024
 MODES = ("basic", "advanced", "extended")
 SYS = Path("/sys")
 ISSUE = "https://github.com/Darayavaush-84/XMG-Control-Center-Linux/issues/new?title=%5BHardware%20support%5D%20&body=I%20would%20like%20to%20request%20support%20for%20this%20model.%20I%20have%20reviewed%20the%20attached%20diagnostic%20report."
@@ -709,78 +711,77 @@ def observe(session, action, name, attempt):
     initial = profile_value(before, key)
     if initial:
         print(f"  Current {'XMG' if key == 'e20.xmg_status' else 'platform'} profile: {initial}")
-        if key in paths:
-            fast[key] = paths[key]
     active = session.mark("action", name, attempt)
     cursor = active[0]
     start = time.monotonic()
     boot = time.clock_gettime(time.CLOCK_BOOTTIME)
-    log = []
+    # Manual steps have no deadline. Keep the latest changes and both snapshots.
+    log = deque(maxlen=TIMELINE_LIMIT)
+    truncated = False
     previous = before
     def capture(values, end=None):
-        nonlocal previous, cursor
+        nonlocal previous, cursor, truncated
         delta = {k: values.get(k) for k in previous.keys() | values.keys()
                  if k not in previous or k not in values or previous[k] != values[k]}
         previous = values
         notes = session.records[cursor:end]
         cursor += len(notes)
         if delta or notes:
+            if len(log) == log.maxlen:
+                truncated = True
             log.append({"ms": round(1000 * (time.monotonic() - start)),
                         "changes": delta, "events": notes[:64], "events_truncated": len(notes) > 64})
 
     print("  " + action, flush=True)
     idle = name == "idle"
     answer = None
-    choices = None
-    candidate = None
-    detected = False
-    if initial:
-        print("  Waiting for a change. No need to press Enter. S skips, Q finishes.", flush=True)
+    profile = name == "profile"
+    if profile:
+        print("  After pressing the button, press Enter to confirm. Take your time.")
+        print("  [Enter] I pressed it    [S] Skip    [Q] Finish", flush=True)
     elif not idle:
         choices = visual_prompt(name, attempt)
-    timeout = 5 if idle else (180 if resume else 90)
     last_full = start
     while True:
-        elapsed = time.monotonic() - start
-        if initial and choices is None and elapsed >= 10:
-            clear_countdown()
-            print("  I could not confirm a change. Do not press the button again.")
-            choices = visual_prompt(name, attempt)
-        if elapsed >= timeout:
-            clear_countdown()
-            if idle:
+        interval = 0.5
+        if idle:
+            elapsed = time.monotonic() - start
+            if elapsed >= 5:
+                clear_countdown()
                 break
-            return {"status": "timed out"}
-        if idle or choices is None:
-            countdown("Measuring" if idle else "Watching the profile",
-                      max(1, (5 if idle else 10) - int(elapsed)))
-        choice = step_input(min(0.5, timeout - elapsed))
+            countdown("Measuring", 5 - int(elapsed))
+            interval = min(interval, 5 - elapsed)
+        choice = step_input(interval)
         if choice in ("s", "q"):
             clear_countdown()
             return {"status": "quit" if choice == "q" else "discarded"}
-        if choice is not None and choices is not None:
-            if choice in choices:
+        if choice is not None and not idle:
+            if profile:
+                if choice == "":
+                    break
+                print("  Press Enter to confirm, S to skip or Q to finish.", flush=True)
+            elif choice in choices:
                 answer = choices[choice]
                 break
-            print("  Choose a number above, S to skip or Q to finish.", flush=True)
+            else:
+                print("  Choose a number above, S to skip or Q to finish.", flush=True)
         if time.monotonic() - last_full >= 4 and not idle:
             capture(sample(paths))
             last_full = time.monotonic()
         else:
             capture(previous | sample(fast))
-        if initial and choices is None:
-            now = profile_value(previous, key)
-            if now and now != initial and now == candidate:
-                detected = True
-                clear_countdown()
-                break
-            candidate = now
     acknowledged = time.monotonic() - start
     settling = session.mark("after", name, attempt)
+    readings = []
     if not idle:
         print("  Checking the result...", flush=True)
+        if initial and key in paths:
+            fast[key] = paths[key]
         for _ in range(5):
-            capture(previous | sample(fast))
+            values = sample(fast)
+            capture(previous | values)
+            if initial:
+                readings.append(profile_value(values, key))
             time.sleep(0.5)
     after = sample(sensors()[0])
     end = session.mark("prompt")
@@ -789,21 +790,26 @@ def observe(session, action, name, attempt):
     elapsed = time.monotonic() - start
     slept = time.clock_gettime(time.CLOCK_BOOTTIME) - boot - elapsed
     changed = sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
-    result = {"status": "completed", "before": before, "after": after, "timeline": log,
+    result = {"status": "completed", "before": before, "after": after, "timeline": list(log),
+              "timeline_truncated": truncated,
               "acpi": stats, "changed": changed, "acknowledged_ms": round(acknowledged * 1000),
               "active_ms": round(elapsed * 1000), "sleep_ms": max(0, round(slept * 1000))}
-    if initial:
+    if profile:
         final = profile_value(after, key)
-        result["profile"] = {"source": key, "before": initial, "after": final}
-        if detected and final != candidate:
-            print("  The reading did not stay stable. Do not press the button again.")
+        if initial:
+            result["profile"] = {"source": key, "before": initial, "after": final}
+        if initial and final and final != initial and readings[-2:] == [final, final]:
+            print(f"  Profile changed from {initial} to {final}.")
+        else:
+            if initial and any(value and value != initial for value in readings):
+                print("  The reading did not stay stable. Do not press the button again.")
+            else:
+                print("  I could not confirm a change. Do not press the button again.")
             options = visual_prompt(name, attempt)
             reply = ask("  Choice [3] ", (*options, "s", "q"), "3")
             if reply in ("s", "q"):
                 return {"status": "quit" if reply == "q" else "discarded"}
             answer = options[reply]
-        if detected and final == candidate:
-            print(f"  Profile changed from {initial} to {final}.")
     if answer is not None:
         result["user_observation"] = "y" if answer == "returned" else answer
         if answer == "returned":
@@ -926,7 +932,8 @@ def monitor_window(session, name, attempt, result):
 
 def guided(data, session):
     print("\nSave your work. Start with the charger connected. Remember your settings.")
-    print("Use only controls you recognise. Type S then Enter to skip, or Q then Enter to finish and save.")
+    print("Take your time. Manual tests have no time limit. Use only controls you recognise.")
+    print("Type S then Enter to skip, or Q then Enter to finish and save.")
     if not session.monitor.sock:
         print("Some laptop notifications are unavailable. The other tests still work.")
     extended = data.get("mode") == "extended"
@@ -974,10 +981,10 @@ def guided(data, session):
                     session.discard(first)
                     if result["status"] == "quit":
                         return
-                    result["status"] = "skipped" if result["status"] == "discarded" else "timed out"
+                    result["status"] = "skipped"
                     result.update(test=name, attempt=attempt)
                     data["tests"].append(result)
-                    print("  Skipped." if result["status"] == "skipped" else "  No answer in time. Moving on.")
+                    print("  Skipped.")
                     break
                 result.update(test=name, attempt=attempt)
                 data["tests"].append(result)
@@ -1095,6 +1102,8 @@ def summary(data):
     for row in data["tests"]:
         report.append(f"{row['test']}: {row.get('outcome', row['status'])}")
         if row["status"] == "completed":
+            if row.get("timeline_truncated"):
+                report.append("  Only the latest sensor changes are included in the timeline.")
             stats = row["acpi"]
             if data["event_monitor"] == "listening":
                 report.append("  ACPI notifications (before / action / after): " +

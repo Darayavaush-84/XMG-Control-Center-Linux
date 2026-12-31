@@ -139,11 +139,12 @@ class DiagnosticTests(unittest.TestCase):
         key = "e20.xmg_status"
         before = {key: "balanced auto rw", "acpi.platform_profile": "performance"}
         after = {key: "enthusiast auto rw"}
-        readings = [before, after, before] + [after] * 8
+        readings = [before] + [after] * 10
         with patch.object(d, "sample", side_effect=readings), \
-                patch.object(d, "step_input", side_effect=[None] * 4) as wait:
+                patch.object(d, "step_input", side_effect=[None] * 4 + [""]) as wait, \
+                patch("builtins.input", side_effect=AssertionError):
             row = d.observe(session, "Press once", "profile", 1)
-        self.assertEqual(wait.call_count, 4)
+        self.assertEqual(wait.call_count, 5)
         self.assertEqual(row["profile"], {"source": key, "before": "Balanced", "after": "Enthusiast"})
         self.assertNotIn("user_observation", row)
         self.assertIn("Profile changed from Balanced to Enthusiast", d.sys.stdout.getvalue())
@@ -154,7 +155,7 @@ class DiagnosticTests(unittest.TestCase):
         before = {"acpi.platform_profile": "balanced"}
         after = {"acpi.platform_profile": "performance"}
         with patch.object(d, "sample", side_effect=[before] + [after] * 7 + [before]), \
-                patch.object(d, "step_input", side_effect=[None, None]), patch("builtins.input", return_value="3"):
+                patch.object(d, "step_input", side_effect=[None, None, ""]), patch("builtins.input", return_value="3"):
             row = d.observe(session, "Press once", "profile", 1)
         self.assertEqual(row["outcome"], "inconclusive")
         self.assertIn("did not stay stable", d.sys.stdout.getvalue())
@@ -165,16 +166,61 @@ class DiagnosticTests(unittest.TestCase):
         clock = [0.0]
         def wait(seconds):
             clock[0] += seconds
-            if clock[0] > 10:
-                return "3"
+            self.assertNotIn("Did the performance mode change?", d.sys.stdout.getvalue())
+            if clock[0] >= 200:
+                return ""
         def sample(paths):
             return {"platform-profile-0.profile": "balanced", "fan": str(clock[0])}
         with patch.object(d.time, "monotonic", side_effect=lambda: clock[0]), \
-                patch.object(d, "step_input", side_effect=wait), patch.object(d, "sample", side_effect=sample):
+                patch.object(d, "step_input", side_effect=wait), patch.object(d, "sample", side_effect=sample), \
+                patch("builtins.input", side_effect=["3"]), patch.object(d, "countdown", side_effect=AssertionError):
             row = d.observe(session, "Press once", "profile", 1)
+        self.assertEqual(row["acknowledged_ms"], 200000)
         self.assertEqual(row["user_observation"], "unsure")
         self.assertEqual(row["outcome"], "inconclusive")
         self.assertIn("Do not press the button again", d.sys.stdout.getvalue())
+
+    def test_enter_immediately_after_press_allows_delayed_profile_update(self):
+        session = self.offline_session()
+        key = "e20.xmg_status"
+        self.put("status", "balanced auto rw")
+        path = d.SYS / "status"
+        def update(seconds):
+            path.write_text("overboost auto rw")
+        with patch.object(d, "sensors", return_value=({key: path}, {})), \
+                patch.object(d, "step_input", side_effect=[""]), patch.object(d.time, "sleep", side_effect=update), \
+                patch("builtins.input", side_effect=AssertionError):
+            row = d.observe(session, "Press once", "profile", 1)
+        self.assertEqual(row["profile"]["after"], "Overboost")
+        self.assertNotIn("user_observation", row)
+
+    def test_manual_actions_wait_without_a_deadline_and_bound_the_timeline(self):
+        session = self.offline_session()
+        for name in ("keyboard_down", "display", "resume"):
+            clock = [0.0]
+            def wait(seconds):
+                clock[0] += seconds
+                if clock[0] >= 300:
+                    return "1"
+            with patch.object(d.time, "monotonic", side_effect=lambda: clock[0]), \
+                    patch.object(d, "step_input", side_effect=wait), patch.object(d, "TIMELINE_LIMIT", 4), \
+                    patch.object(d, "sample", side_effect=lambda paths: {"fan": str(clock[0])}), \
+                    patch.object(d, "countdown", side_effect=AssertionError):
+                row = d.observe(session, "Action", name, 1)
+            self.assertEqual(row["acknowledged_ms"], 300000)
+            self.assertEqual(row["user_observation"], "y")
+            self.assertTrue(row["timeline_truncated"])
+            self.assertEqual(len(row["timeline"]), 4)
+            self.assertEqual(row["before"]["fan"], "0.0")
+            self.assertEqual(row["timeline"][-1]["changes"]["fan"], "300.0")
+
+    def test_profile_skip_and_quit_before_confirmation(self):
+        session = self.offline_session()
+        for reply, status in (("s", "discarded"), ("q", "quit")):
+            with patch.object(d, "step_input", side_effect=[None, reply]), \
+                    patch("builtins.input", side_effect=AssertionError):
+                self.assertEqual(d.observe(session, "Press once", "profile", 1), {"status": status})
+        self.assertNotIn("Did the performance mode change?", d.sys.stdout.getvalue())
 
     def test_cycle_stops_when_starting_profile_returns(self):
         session = self.offline_session()
@@ -195,8 +241,8 @@ class DiagnosticTests(unittest.TestCase):
     def test_guided_observation(self):
         session = self.offline_session()
         data = {"tests": []}
-        with patch.object(d, "step_input", side_effect=["s", "private-value", "1", "4", "q"]), \
-                patch("builtins.input", side_effect=["1"]):
+        with patch.object(d, "step_input", side_effect=["s", "private-value", "", "", "q"]), \
+                patch("builtins.input", side_effect=["1", "1", "4"]):
             d.guided(data, session)
         self.assertEqual(data["tests"][1]["user_observation"], "y")
         self.assertTrue(data["tests"][2]["reported_return"])
@@ -252,7 +298,7 @@ class DiagnosticTests(unittest.TestCase):
         monitor.poll.side_effect = [[note], [note], [note], [note, note], [note], [note]]
         self.enterContext(patch.object(d.select, "select", return_value=([1], [], [])))
         self.enterContext(patch.object(d.time, "sleep"))
-        self.enterContext(patch.object(d.sys, "stdin", io.StringIO("1\n")))
+        self.enterContext(patch.object(d.sys, "stdin", io.StringIO("\n1\n")))
         data = d.inventory()
         session = d.EventSession()
         session.mark("prompt")

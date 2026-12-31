@@ -54,8 +54,8 @@ Times are estimates. You can skip any step. For restricted ACPI tables the tool 
 Start with the charger connected and note your settings. Save your work before testing sleep. Skip the battery test if the battery is low or unreliable. The tool never triggers sleep or changes settings itself.
 
 1. Leave the laptop idle for the five-second countdown. This step ends automatically.
-2. If you recognise the performance button, press it **once** when asked. Wait for the result. If the tool cannot confirm a change, answer the question on screen without pressing the button again. Follow the prompts for up to three presses in total, stopping when the starting profile returns.
-3. For each remaining control, follow the numbered instruction and choose what you observed. Type `S` and press Enter to skip a test or `Q` and Enter to finish and save.
+2. If you recognise the performance button, press it **once**, then press **Enter** to confirm. Take as much time as you need. The tool checks the profile after you confirm. If it cannot verify a change, answer the question on screen without pressing the button again. Follow the prompts for up to three presses in total, stopping when the starting profile returns.
+3. For each remaining control, follow the numbered instruction, type the number that matches what you observed and press Enter. Manual steps have no time limit. Type `S` and press Enter to skip a test or `Q` and Enter to finish and save.
 4. Restore your settings manually. Check the final summary for settings that still differ or could not be verified and for completed, skipped and inconclusive tests.
 
 The report compares ACPI notifications before, during and after each action. A visual observation is recorded separately from sensor readings.
