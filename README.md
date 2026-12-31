@@ -15,15 +15,15 @@ This open-source desktop app brings hardware profiles, cooling, lighting and pow
 
 **Arch Linux and CachyOS · x86_64**
 
-Run this command as your regular user to install or update the app and experimental E20 driver.
+Use Bash, curl, GNU coreutils and Cosign 3 from trusted packages. On an up-to-date Arch Linux or CachyOS system, install any missing tools with `sudo pacman -S --needed bash curl coreutils cosign`. Then run this command as your regular user to install or update the app and experimental E20 driver. It checks the setup script and its signature before execution.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/main/setup.sh | bash
+bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.0/$f" -o "$d/$f"; done; echo "b2df6deb27c7f988df786898039510c26303de1e5c1953f6d4ddceb60438557c  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg
 ```
 
 Setup checks the <a href="#tested-hardware">laptop and firmware</a> before installing the driver. If they do not match, you can run [hardware diagnostics](INSTALL.md#hardware-diagnostics) instead. On a supported E20, review the package list and enter your password when prompted. Reboot after the DKMS checks pass.
 
-This command runs the [installer from main](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/blob/main/setup.sh). It verifies the signed release manifest and archive checksum before extraction. For the app alone or to verify the download yourself, see [manual installation](INSTALL.md#verify-the-download).
+The [verified installer](INSTALL.md#verify-the-setup-script-before-running-it) checks the signed manifest and archive before extraction. Append ` --check` for a preview. For the app alone, see [manual installation](INSTALL.md#verify-the-download).
 
 ![Overview in English with the Enthusiast profile, CPU and GPU temperatures, fan speeds and keyboard lighting](docs/images/overview.png)
 
@@ -73,13 +73,13 @@ Other RAM or storage configurations of the same E20 should work if all [driver c
 
 ## Installation options
 
-**Version 0.7.0** · [Single-file installer](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-0.7.0.run) · [Installer SHA-256](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-0.7.0.run.sha256) · [Arch bundle](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-neo-e20-control-center-0.7.0-arch-x86_64.tar.gz) · [Source](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-neo-e20-control-center-0.7.0-source.tar.gz) · [SHA256SUMS](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/SHA256SUMS) · [Signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/SHA256SUMS.sigstore.json)
+**Version 0.7.0** · [Single-file installer](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-0.7.0.run) · [Installer signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-0.7.0.run.sigstore.json) · [Installer SHA-256](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-0.7.0.run.sha256) · [Arch bundle](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-neo-e20-control-center-0.7.0-arch-x86_64.tar.gz) · [Source](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-neo-e20-control-center-0.7.0-source.tar.gz) · [SHA256SUMS](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/SHA256SUMS) · [Signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/SHA256SUMS.sigstore.json)
 
-The signed manifest covers both archives and PKGBUILD. The separate installer checksum detects transfer errors. See [verification instructions](INSTALL.md#verify-the-download).
+The signed manifest covers both archives and PKGBUILD. The full installer and setup script have separate signatures. See [installer verification](INSTALL.md#single-file-installer) and the [signed build record](INSTALL.md#build-record).
 
 Setup selects the kernel headers, installs dependencies and checks the driver build for each detected kernel. Use one controller manager at a time. Secure Boot may require [module signing](INSTALL.md#requirements).
 
-* **Local installer**. If you already have a trusted copy of `xmg-0.7.0.run`, run `bash xmg-0.7.0.run` from its folder. It includes both packages and the diagnostic tool.
+* **Local installer**. [Check the signature before running the installer](INSTALL.md#single-file-installer). It includes both packages and the diagnostic tool.
 * **Extracted Arch bundle**. After [verifying the archive](INSTALL.md#verify-the-download), run `bash setup.sh --local` in the extracted folder.
 * **Other models**. Run the [Linux diagnostic tool](INSTALL.md#hardware-diagnostics) to help me assess your laptop. **I can’t guarantee support for models I don’t own.** See the <a href="#faq">FAQ</a> before sharing a report.
 
@@ -213,10 +213,10 @@ It doesn’t install drivers, change hardware settings, record keystrokes or upl
 
 The more detail you can provide, the easier it is for me to distinguish a repeatable response from an unrelated change. For example, a longer recording can reveal a delayed fan response that a single reading would miss. Every guided test is optional. Even an Extended report cannot guarantee support.
 
-Run the latest signed diagnostic tool on Linux without installing Control Center:
+With Bash, curl, GNU coreutils and Cosign 3 installed, run the signed diagnostic tool on Linux without installing Control Center.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/main/setup.sh | bash -s -- --diagnose
+bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.0/$f" -o "$d/$f"; done; echo "b2df6deb27c7f988df786898039510c26303de1e5c1953f6d4ddceb60438557c  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg --diagnose
 ```
 
 Press Enter for Advanced. The report includes the tool version and mode. Review it before sharing.

@@ -253,18 +253,63 @@ class SetupTests(unittest.TestCase):
         self.assertNotIn("sudo pacman -U ./xmg-neo", calls)
 
     def test_published_command_validates_before_running(self):
-        line = next(line for line in (ROOT / "INSTALL.md").read_text().splitlines() if line.startswith("bash -c '"))
-        self.assertIn(hashlib.sha256((ROOT / "setup.sh").read_bytes()).hexdigest(), line)
-        self.assertIn("/main/setup.sh", line)
+        commands = [s for s in (ROOT / "INSTALL.md").read_text().splitlines() if s.startswith("bash -c '")]
+        command, diagnostic = commands
+        self.assertEqual(diagnostic, command + " --diagnose")
+        self.assertIn(hashlib.sha256((ROOT / "setup.sh").read_bytes()).hexdigest(), command)
+        self.assertIn("/releases/download/v0.7.0/", command)
+        self.assertIn("installers.yml@refs/heads/main", command)
+        self.assertIn("--certificate-oidc-issuer https://token.actions.githubusercontent.com", command)
+        self.assertNotIn("| bash", command)
+        for text in ((ROOT / name).read_text() for name in ("INSTALL.md", "README.md")):
+            self.assertNotRegex(text, r"curl .+\|\s*bash")
+            if (ROOT / "GUIDE.md").is_file():
+                self.assertIn(command + "\n", text)
+                self.assertIn(diagnostic + "\n", text)
         (self.bin / "rmdir").symlink_to(shutil.which("rmdir"))
-        self.fake("bash", 'echo "approved"')
-        self.fake("curl", 'cat "$PAYLOAD" > "${!#}"')
-        for file, ok in [(ROOT / "setup.sh", True), (self.script, False)]:
-            check = subprocess.run(["/bin/bash", "-c", line.removeprefix("bash -c '").removesuffix("'")],
-                                   capture_output=True, text=True, timeout=5,
-                                   env={"PATH": str(self.bin), "LOG": str(self.log), "PAYLOAD": str(file)})
-            self.assertEqual(check.returncode == 0, ok, check.stderr)
-            self.assertEqual("approved" in check.stdout, ok)
+        self.fake("bash", 'echo "approved $2"')
+        self.fake("curl", '''
+        case "$*" in
+            *setup.sh.sigstore.json*) [[ $PROOF == yes ]] || exit 1; echo proof > "${!#}" ;;
+            *) cat "$PAYLOAD" > "${!#}" ;;
+        esac''')
+        self.fake("cosign", '''
+        [[ $1 == verify-blob && $2 == --bundle && -s $3 && -s ${!#} ]] || exit 1
+        [[ $3 == "${!#}.sigstore.json" && $VERIFY == yes ]]''')
+        for script, proof, verify, suffix, ok in (
+                (ROOT / "setup.sh", "yes", "yes", "", True),
+                (ROOT / "setup.sh", "yes", "yes", " --diagnose", True),
+                (ROOT / "setup.sh", "yes", "no", "", False),
+                (ROOT / "setup.sh", "no", "yes", "", False),
+                (self.script, "yes", "yes", "", False)):
+            with self.subTest(script=script, proof=proof, verify=verify, suffix=suffix):
+                line = command.replace("mktemp -d /tmp/xmg.", f"mktemp -d {self.base}/verified.")
+                result = subprocess.run(["/bin/bash", "-c", line.replace("bash -c '", "/bin/bash -c '", 1) + suffix],
+                                        capture_output=True, text=True, timeout=5,
+                                        env={"PATH": str(self.bin), "LOG": str(self.log),
+                                             "PAYLOAD": str(script), "PROOF": proof, "VERIFY": verify})
+                self.assertEqual(result.returncode == 0, ok, result.stderr)
+                self.assertEqual("approved" in result.stdout, ok)
+                if ok:
+                    self.assertIn("approved" + suffix, result.stdout)
+                self.assertFalse(list(self.base.glob("verified.*")))
+
+    def test_installer_instructions_stop_on_verification_failure(self):
+        doc = (ROOT / "INSTALL.md").read_text()
+        start = doc.index("cosign verify-blob --bundle xmg-0.7.0.run.sigstore.json")
+        snippet = doc[start:doc.index("\n```", start)]
+        self.assertIn("installers.yml@refs/heads/main", snippet)
+        self.assertIn("--certificate-oidc-issuer https://token.actions.githubusercontent.com", snippet)
+        self.fake("bash", 'echo "approved $1"')
+        (self.bin / "head").symlink_to(shutil.which("head"))
+        template = (ROOT / "packaging/standalone.in").read_bytes()
+        for code, version, ok in (("0", b"0.7.0", True), ("1", b"0.7.0", False), ("0", b"0.6.5", False)):
+            (self.base / "xmg-0.7.0.run").write_bytes(template.replace(b"@VERSION@", version))
+            result = subprocess.run(["/bin/bash", "-c", snippet], cwd=self.base, capture_output=True,
+                                    text=True, timeout=5,
+                                    env={"PATH": str(self.bin), "LOG": str(self.log), "VERIFY": code})
+            self.assertEqual(result.returncode == 0, ok, result.stderr)
+            self.assertEqual("approved ./xmg-0.7.0.run" in result.stdout, ok)
 
     def local_fixture(self):
         self.fake("install.sh", 'exit "${CHECK:-0}"', self.base)

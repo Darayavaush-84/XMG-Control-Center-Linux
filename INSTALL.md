@@ -13,7 +13,7 @@ The commands below assume Bash. Start with `bash` if your login shell is Fish. U
 
 ## Automatic installation
 
-The [one-line installer](README.md#installation) runs the current setup script from the main branch. It downloads the latest stable Arch bundle and checks the signed manifest and the archive digest. Run it as your regular user. It supports a first installation of both packages or an upgrade when both are already installed through pacman. For an app-only or source installation, follow the manual instructions below.
+The [one-line installer](README.md#installation) authenticates the versioned setup script before running it. It downloads the latest stable Arch bundle and checks the signed manifest and the archive digest. Run it as your regular user. It supports a first installation of both packages or an upgrade when both are already installed through pacman. For an app-only or source installation, follow the manual instructions below.
 
 If you have already verified and extracted the Arch bundle, run `bash setup.sh --local` in that directory. Use `bash setup.sh --check` to preview compatibility without installing anything.
 
@@ -21,25 +21,49 @@ Setup compares installed app and driver packages separately. It upgrades only ol
 
 ### Verify the setup script before running it
 
-This command checks the SHA-256 digest of the setup script on `main` against this guide. Use a trusted copy and refresh the command if setup changes. The installer still selects the latest stable release.
+Use Bash, curl, GNU coreutils and Cosign 3 from trusted packages. On an up-to-date Arch Linux or CachyOS system, install any missing tools with `sudo pacman -S --needed bash curl coreutils cosign`. Use the following command as a regular user. It downloads the [0.7.0 setup script](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/setup.sh) and its [signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/setup.sh.sigstore.json) into a temporary directory. It checks the SHA-256 pinned in the command and verifies the exact GitHub Actions identity with Cosign **before starting Bash on the downloaded file**. A failed check ends the command. Do not pipe a downloaded script into a shell.
 
 ```bash
-bash -c 'set -e; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh; rmdir $d" EXIT; curl -qfsS https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/main/setup.sh -o "$d/setup.sh"; echo "b2df6deb27c7f988df786898039510c26303de1e5c1953f6d4ddceb60438557c  $d/setup.sh" | sha256sum -c -; bash "$d/setup.sh"'
+bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.0/$f" -o "$d/$f"; done; echo "b2df6deb27c7f988df786898039510c26303de1e5c1953f6d4ddceb60438557c  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg
 ```
+
+For a compatibility preview, append ` --check` to the command. Setup then reads the hardware and kernel information without installing packages. The command still needs a connection for the initial download. To use diagnostics, append ` --diagnose`. Setup selects the latest stable release when installing and verifies its archive before extracting it.
 
 ## Single-file installer
 
-From the directory containing a trusted copy of `xmg-0.7.0.run`, run `bash xmg-0.7.0.run`. It includes the app, driver and diagnostic tool. Pacman may download missing dependencies. Add `--check` for a preview or `--diagnose` for diagnostics only. The installer checks its embedded archive. The separate `.run.sha256` file detects transfer errors. The signed release manifest covers the two archives and PKGBUILD only.
+Download [xmg-0.7.0.run](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-0.7.0.run) and [its signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-0.7.0.run.sigstore.json) together. In their directory, run the following command as a regular user with Cosign 3 installed. Bash starts the installer only after the signature and the version line both pass.
+
+```bash
+cosign verify-blob --bundle xmg-0.7.0.run.sigstore.json \
+  --certificate-identity 'https://github.com/Darayavaush-84/XMG-Control-Center-Linux/.github/workflows/installers.yml@refs/heads/main' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com xmg-0.7.0.run &&
+  head -n 2 xmg-0.7.0.run | grep -Fxq '# XMG Control Center 0.7.0. Run this file from a trusted source as a regular user.' &&
+  bash ./xmg-0.7.0.run
+```
+
+Cosign checks the complete installer, including its shell header and embedded archive. The installer also checks the archive and both package hashes. The separate `.run.sha256` file detects transfer errors. Add `--check` or `--diagnose` to the final Bash command for a preview or diagnostics. On an upgrade, quit the tray first. Pacman may download missing dependencies.
+
+For offline use, verify the files while connected and keep the verified copy in a trusted directory. If you move the files to another computer, verify them again there with a trusted Sigstore root. Never run the installer after a failed verification.
+
+### Build record
+
+For the build details, download [BUILD-PROVENANCE.json](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/BUILD-PROVENANCE.json) and [its signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/BUILD-PROVENANCE.json.sigstore.json). Use the Cosign command below to check the record without executing any downloaded file. The record lists the tag commit, packaging commit, pinned Arch image, build run and SHA-256 digests. The release tag identifies the application and driver. The distribution archive includes the packaging revision and its updated installation instructions.
+
+```bash
+cosign verify-blob --bundle BUILD-PROVENANCE.json.sigstore.json \
+  --certificate-identity 'https://github.com/Darayavaush-84/XMG-Control-Center-Linux/.github/workflows/installers.yml@refs/heads/main' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com BUILD-PROVENANCE.json
+```
 
 ## Hardware diagnostics
 
-**XMG Hardware Diagnostic Tool 1.0** runs on Linux with Python 3.11 or newer. It does not require the Control Center or the E20 module. From a writable directory, run the following command as a regular user.
+**XMG Hardware Diagnostic Tool 1.0** runs on Linux with Python 3.11 or newer. It does not require the Control Center or the E20 module. With curl, Bash, coreutils and Cosign 3 available, run the following command as a regular user in a writable directory.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/main/setup.sh | bash -s -- --diagnose
+bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.0/$f" -o "$d/$f"; done; echo "b2df6deb27c7f988df786898039510c26303de1e5c1953f6d4ddceb60438557c  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg --diagnose
 ```
 
-This runs the setup script from `main`. Setup uses Cosign to verify the diagnostic manifest signed by the repository’s diagnostics workflow on `main`. It downloads `diagnose.py` from the exact signed commit, checks its SHA-256 and removes the temporary download when the tool exits. If the network is unavailable, an installer with a verified local bundle can use its included copy. A bad signature or checksum stops the online run. The current Arch bundle and single-file installer include Diagnostic Tool 1.0 for offline use. Older downloads keep their original copy. In the source archive, run the included file directly with `python3 -IB diagnose.py` for offline use.
+The command verifies the setup script first. Setup uses Cosign to verify the diagnostic manifest signed by the repository’s diagnostics workflow on `main`. It downloads `diagnose.py` from the exact signed commit, checks its SHA-256 and removes the temporary download when the tool exits. If the network is unavailable, an installer with a verified local bundle can use its included copy. A bad signature or checksum stops the online run. The current Arch bundle and single-file installer include Diagnostic Tool 1.0 for offline use. Older downloads keep their original copy. In the source archive, run the included file directly with `python3 -IB diagnose.py` for offline use.
 
 From a trusted checkout, use `python3 -IB diagnose.py` to run the local file. Use `--version` to check the tool version, `--mode basic`, `--mode advanced` or `--mode extended` to skip the first menu, or `--inventory-only` for an unattended Basic report without sudo or a browser. Use `--output DIRECTORY` to choose an existing parent directory.
 
@@ -253,4 +277,12 @@ Uninstallation keeps your profiles, lighting choices, update preferences and Lin
 
 ## Development
 
-From the source archive, `./install.sh --build` builds and runs tests without installing. On Arch, `packaging/package.sh` builds the single-file installer and its checksum, both archives, PKGBUILD and SHA256SUMS in `dist/0.7.0-1/`. Use a baseline Arch x86-64 build environment. On an optimized host, `XMG_CRT_DIR` can point to a directory containing the generic Arch glibc Scrt1.o. The packaging script checks the KDE indicator's ISA requirement.
+From the source archive, `./install.sh --build` builds locally and runs tests without installing. To create release packages on Linux x86_64, use `bash packaging/package.sh` as a regular user with Docker access, Bash, GNU tar, coreutils and Python. The script starts a disposable Arch container pinned by digest. It does not mount host directories. After pacman and Cargo fetch the dependencies, it disconnects the network and runs the build and tests as an unprivileged user. The container is removed at exit. Installation does not require Docker.
+
+Outputs go to `dist/0.7.0-1/`. For a separate local test run use `XMG_DIST_DIR=/path/to/output bash packaging/package.sh`. Local outputs have checksums. Only the release workflows issue the project signatures.
+
+### Release verification
+
+The manual [Build and sign installers workflow](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/actions/workflows/installers.yml) runs on `main`. It checks the release tag against the application and driver sources, creates the packages in a disposable Arch container and verifies the archives. A separate job signs the complete installers and build record. Its identity is tied to `installers.yml@refs/heads/main`.
+
+For publication, verify the signatures and match every file to the signed build record. Keep the three-entry `SHA256SUMS` format for existing clients. Sign that manifest with the release workflow at the corresponding tag and verify it before uploading. Publish the detached signatures alongside the exact files they cover. A local build or an unsigned checksum alone does not establish release authenticity.
