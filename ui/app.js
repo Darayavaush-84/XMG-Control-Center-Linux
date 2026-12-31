@@ -132,6 +132,12 @@ function doAction(name) {
   if (action === 'style' || action === 'applyBar') d.style ??= barDraft(c.bar);
   switch (action) {
     case 'update':
+      if (value === 'install') {
+        if (app.capture || app.updatePending || app.updates?.busy || !app.updates?.native ||
+            app.updates.status !== 'available') return;
+        return confirmAction(t('ui_update_install') + ' ' + escapeHTML(app.updates.version),
+          t('ui_update_confirm'), t('ui_update_install'), {kind: 'installUpdate', version: app.updates.version});
+      }
       return manageUpdate(value);
     case 'refresh':
       return refresh();
@@ -146,6 +152,11 @@ function doAction(name) {
       const dialog = byId('confirm');
       if (!pending || !dialog.open) return;
       dialog.close();
+      if (pending.change.kind === 'installUpdate') {
+        if (app.updates?.native && app.updates.status === 'available' &&
+            app.updates.version === pending.change.version) return manageUpdate('install');
+        return show(t('state_changed'), true);
+      }
       return send(pending.change, pending.clear);
     }
     case 'bios':

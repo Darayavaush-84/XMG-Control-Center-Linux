@@ -262,6 +262,15 @@ fn install(app: &AppHandle) {
     }
     let handle = app.clone();
     quit.connect_activate(move |_| {
+        if handle
+            .state::<Arc<Queue>>()
+            .upgrade_gate
+            .try_lock()
+            .is_err()
+        {
+            feedback(Err(tr::wait()));
+            return;
+        }
         let app = handle.clone();
         tauri::async_runtime::spawn_blocking(move || {
             if let Err(e) = app.state::<Arc<Queue>>().stop() {
@@ -434,6 +443,16 @@ pub(super) fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Erro
 
 pub(super) fn window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+        if window
+            .state::<Arc<Queue>>()
+            .upgrade_gate
+            .try_lock()
+            .is_err()
+        {
+            api.prevent_close();
+            feedback(Err(tr::wait()));
+            return;
+        }
         if window.try_state::<gio::DBusConnection>().is_some()
             && crate::platform::tray_available()
             && window.hide().is_ok()

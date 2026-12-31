@@ -1,6 +1,6 @@
 //! No network on the GTK thread or the hardware queue. The webview never
 //! supplies an address, file path, version to download or expected digest.
-use super::Launch;
+use super::{queue::Queue, Launch};
 use crate::{config, i18n as tr};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -18,6 +18,7 @@ pub(super) enum Action {
     Check,
     Enable,
     Disable,
+    Install,
     Arch,
     Source,
     Notes,
@@ -26,6 +27,7 @@ pub(super) enum Action {
 #[derive(Default)]
 struct State {
     busy: bool,
+    installing: bool,
     result: Value,
     saved: Option<&'static str>,
     error: Option<String>,
@@ -77,7 +79,8 @@ fn run(args: &[&str]) -> Value {
 impl Updates {
     pub(super) fn view(&self) -> Value {
         let state = self.0.lock().unwrap();
-        json!({"busy":state.busy,"status":state.result["status"],
+        json!({"busy":state.busy,"installing":state.installing,"status":state.result["status"],
+            "native":state.result["native"],
             "version":state.result["version"],"saved":state.saved,"error":state.error})
     }
 
@@ -91,6 +94,10 @@ impl Updates {
             config::save(ENABLED, if on { b"1\n" } else { b"0\n" })
                 .map_err(|_| tr::save_failed())?;
             return Ok(json!({"enabled":on}));
+        }
+        if matches!(state.result["status"].as_str(), Some("installed" | "dkms")) {
+            drop(state);
+            return Ok(self.view());
         }
         if automatic
             && (!enabled()
@@ -107,7 +114,16 @@ impl Updates {
         if action != Action::Check && release["status"] != "available" {
             return Err(tr::state_changed());
         }
+        if action == Action::Install
+            && (automatic
+                || release["native"] != true
+                || !release["arch"].is_string()
+                || !release["version"].is_string())
+        {
+            return Err(tr::state_changed());
+        }
         let version = release["version"].as_str().unwrap_or_default();
+        state.installing = action == Action::Install;
         state.busy = true;
         state.error = None;
         drop(state);
@@ -151,6 +167,22 @@ impl Updates {
                     self.0.lock().unwrap().error = Some("failed".into());
                 }
             }
+            Action::Install => {
+                let result = run(&[
+                    "install",
+                    version,
+                    release["arch"].as_str().unwrap_or_default(),
+                ]);
+                let mut state = self.0.lock().unwrap();
+                state.saved = None;
+                match result["status"].as_str() {
+                    Some(status @ ("installed" | "dkms")) => {
+                        state.result = json!({"status":status, "version":version});
+                        let _ = config::save("update-time", b"0");
+                    }
+                    other => state.error = Some(other.unwrap_or("failed").into()),
+                }
+            }
             Action::Arch | Action::Source => {
                 let kind = if action == Action::Arch {
                     "arch"
@@ -167,7 +199,11 @@ impl Updates {
             }
             Action::Enable | Action::Disable => unreachable!(),
         }
-        self.0.lock().unwrap().busy = false;
+        {
+            let mut state = self.0.lock().unwrap();
+            state.busy = false;
+            state.installing = false;
+        }
         let view = self.view();
         if notify && enabled() {
             if let Some(v) = view["version"].as_str() {
@@ -204,16 +240,32 @@ pub(super) fn preference() -> bool {
 pub(super) async fn update(
     launch: tauri::State<'_, Launch>,
     updates: tauri::State<'_, Arc<Updates>>,
+    queue: tauri::State<'_, Arc<Queue>>,
     action: Action,
 ) -> Result<Value, String> {
     if !launch.writable() {
         return Err(tr::preview_readonly().to_owned());
     }
     let updates = Arc::clone(&updates);
-    tauri::async_runtime::spawn_blocking(move || updates.perform(action, false))
-        .await
-        .map_err(|e| e.to_string())?
-        .map_err(str::to_owned)
+    let queue = Arc::clone(&queue);
+    tauri::async_runtime::spawn_blocking(move || {
+        if action != Action::Install {
+            return updates.perform(action, false);
+        }
+        let _gate = queue.upgrade_gate.try_lock().map_err(|_| tr::wait())?;
+        if queue
+            .fan_uncertain
+            .load(std::sync::atomic::Ordering::Acquire)
+            || (crate::e20::loaded_version().is_some()
+                && crate::advanced::Trial::read() != Some(crate::advanced::Trial::Idle))
+        {
+            return Err(tr::ui_update_trial());
+        }
+        updates.perform(action, false)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(str::to_owned)
 }
 
 #[cfg(test)]
@@ -225,9 +277,31 @@ mod tests {
         assert!(!due(100 + INTERVAL - 1, 100));
     }
     #[test]
+    fn install_requires_native_offer_and_explicit_request() {
+        let updates = Updates::default();
+        for native in [false, true] {
+            updates.0.lock().unwrap().result = json!({"status":"available",
+                "version":"9.9.9", "arch":"0".repeat(64), "native":native});
+            if !native {
+                assert!(updates.perform(Action::Install, false).is_err());
+            }
+            assert!(updates.perform(Action::Install, true).is_err());
+        }
+        assert!(updates.view().get("arch").is_none());
+    }
+    #[test]
+    fn installed_result_survives_another_check_until_restart() {
+        let updates = Updates::default();
+        updates.0.lock().unwrap().result = json!({"status":"installed","version":"9.9.9"});
+        assert_eq!(
+            updates.perform(Action::Check, false).unwrap()["status"],
+            "installed"
+        );
+    }
+    #[test]
     fn downloads_require_a_verified_release_in_memory() {
         let updates = Updates::default();
-        for action in [Action::Arch, Action::Source, Action::Notes] {
+        for action in [Action::Arch, Action::Source, Action::Notes, Action::Install] {
             assert!(updates.perform(action, false).is_err());
         }
         assert!(serde_json::from_str::<Action>(r#"{"url":"file:///tmp/file"}"#).is_err());

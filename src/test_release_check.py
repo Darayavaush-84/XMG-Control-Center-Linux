@@ -103,3 +103,122 @@ class Releases(unittest.TestCase):
                 self.assertIn("--max-filesize", args)
                 self.assertIn("--max-time", args)
                 self.assertEqual(args[-1], r.LATEST)
+
+
+class NativeUpgrade(unittest.TestCase):
+    def setUp(self):
+        import io
+        import tarfile
+        self.temp = None
+        self.start = {r.BASE: "0.6.4-1", r.DRIVER: "0.6.1-1"}
+        self.packages = self.start.copy()
+        self.plan_extra = False
+        self.result = 0
+        self.files = []
+        self.end = f"{TAG}-2"
+        self.buffer = io.BytesIO()
+        with tarfile.open(fileobj=self.buffer, mode="w:gz") as archive:
+            for name in (*self.start, "other"):
+                member = tarfile.TarInfo(f"{r.names(TAG)['arch'][:-7]}/{name}-{self.end}-x86_64.pkg.tar.zst")
+                body = name.encode()
+                member.size = len(body)
+                archive.addfile(member, io.BytesIO(body))
+        self.digest = hashlib.sha256(self.buffer.getvalue()).hexdigest()
+        self.enterContext(patch.object(r, "fetch", side_effect=self.fetch))
+        self.enterContext(patch.object(r, "query", side_effect=self.query))
+        self.enterContext(patch.object(r.subprocess, "run", side_effect=self.transaction))
+        self.enterContext(patch.object(Path, "glob", return_value=[Path("/usr/lib/modules/test/pkgbase")]))
+        self.dkms_ok = True
+
+    def fetch(self, url, dest, limit):
+        self.temp = dest.parent
+        self.assertEqual(self.temp.stat().st_mode & 0o777, 0o700)
+        dest.write_bytes(self.buffer.getvalue())
+
+    def query(self, *args):
+        if args == ("-Qoq", "/usr/bin/xmg-control-center"):
+            return r.BASE
+        if args[0] == "-Q":
+            if args[1] not in self.packages:
+                raise r.Failure("manual")
+            return f"{args[1]} {self.packages[args[1]]}"
+        if args[0] == "-Qp":
+            return f"{Path(args[1]).read_text()} {self.end}"
+        if args[0] == "-Up":
+            return "\n".join(f"{n} {self.end}" for n in self.start) + ("\nother 1.0" if self.plan_extra else "")
+        self.fail(args)
+
+    def transaction(self, args, **kwargs):
+        if args[0] == "/usr/bin/dkms":
+            return subprocess.CompletedProcess(args, 0, "xmg-e20/0.3.1, test, x86_64: " +
+                                               ("installed" if self.dkms_ok else "built"))
+        self.assertEqual(args[:5], ["/usr/bin/pkexec", "--disable-internal-agent", r.PACMAN, "-U", "--noconfirm"])
+        self.files = [Path(p) for p in args[5:]]
+        self.assertTrue(all(f.parent == self.temp and f.is_file() for f in self.files))
+        self.assertEqual([f.read_text() for f in self.files], list(self.start))
+        if self.result == 0:
+            self.packages = dict.fromkeys(self.start, self.end)
+        return subprocess.CompletedProcess(args, self.result)
+
+    def test_native_transaction_and_cleanup(self):
+        self.assertEqual(r.install("0.6.4", TAG, self.digest), "installed")
+        self.assertEqual(len(self.files), 2)
+        self.assertFalse(self.temp.exists())
+
+    def test_app_only_does_not_add_driver(self):
+        self.start.pop(r.DRIVER)
+        self.packages = self.start.copy()
+        self.assertEqual(r.install("0.6.4", TAG, self.digest), "installed")
+        self.assertEqual(len(self.files), 1)
+        self.assertFalse(self.temp.exists())
+
+    def test_cleanup_on_auth_cancel_and_pacman_failure(self):
+        for self.result, expected in ((126, "cancelled"), (127, "failed"), (1, "failed")):
+            with self.assertRaisesRegex(r.Failure, expected):
+                r.install("0.6.4", TAG, self.digest)
+            self.assertFalse(self.temp.exists())
+
+    def test_bad_digest_never_prompts(self):
+        with self.assertRaisesRegex(r.Failure, "invalid"):
+            r.install("0.6.4", TAG, "0"*64)
+        self.assertFalse(self.temp.exists())
+        self.assertFalse(self.files)
+
+    def test_non_native_or_stale_session_is_rejected(self):
+        self.assertFalse(r.native("0.6.3"))
+        with self.assertRaisesRegex(r.Failure, "manual"):
+            r.install("0.6.3", TAG, self.digest)
+        self.assertIsNone(self.temp)
+
+    def test_dkms_failure_warns_after_package_install(self):
+        self.dkms_ok = False
+        self.assertEqual(r.install("0.6.4", TAG, self.digest), "dkms")
+        self.assertFalse(self.temp.exists())
+
+    def test_unexpected_packages_block_install(self):
+        self.plan_extra = True
+        with self.assertRaisesRegex(r.Failure, "manual"):
+            r.install("0.6.4", TAG, self.digest)
+        self.assertFalse(self.files)
+        self.assertFalse(self.temp.exists())
+
+    def test_no_downgrade(self):
+        self.packages[r.DRIVER] = "1.0.0-1"
+        with self.assertRaisesRegex(r.Failure, "manual"):
+            r.install("0.6.4", TAG, self.digest)
+        self.assertFalse(self.files)
+        self.assertFalse(self.temp.exists())
+
+    def test_archive_members_cannot_redirect_extraction(self):
+        import tarfile
+        for typ in (tarfile.SYMTYPE, tarfile.LNKTYPE, tarfile.DIRTYPE):
+            with tempfile.TemporaryDirectory() as work:
+                arc = Path(work) / "download"
+                with tarfile.open(arc, "w:gz") as f:
+                    member = tarfile.TarInfo(f"{r.names(TAG)['arch'][:-7]}/{r.BASE}-{self.end}-x86_64.pkg.tar.zst")
+                    member.type = typ
+                    member.linkname = "../outside"
+                    f.addfile(member)
+                with self.assertRaisesRegex(r.Failure, "invalid"):
+                    r.unpack_packages(arc, Path(work), TAG, {r.BASE: "0.6.4-1"})
+                self.assertEqual(list(Path(work).iterdir()), [arc])

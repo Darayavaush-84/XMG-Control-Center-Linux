@@ -235,7 +235,12 @@ async function manageUpdate(action) {
   try {
     const result = await native.invoke('update', { action });
     if (typeof result.enabled === 'boolean') app.config.updateAuto = result.enabled;
-    else app.updates = result;
+    else {
+      app.updates = result;
+      if (result.error) show(t(result.error === 'cancelled' ? 'auth_cancelled' : 'ui_update_' + result.error), true);
+      else if (action === 'install') show(t('ui_update_' + result.status), result.status === 'dkms');
+      else if (result.saved) show(t('ui_update_saved') + ' · ~/Downloads');
+    }
   } catch (error) {
     show(error, true);
   } finally {

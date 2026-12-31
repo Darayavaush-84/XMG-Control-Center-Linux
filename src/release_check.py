@@ -1,4 +1,4 @@
-"""Read-only GitHub checks and explicit, unprivileged downloads. No installer."""
+"""Unprivileged release verification and explicit native package upgrades."""
 import hashlib
 import hmac
 import json
@@ -6,6 +6,8 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import shutil
+import tarfile
 import sys
 import tempfile
 
@@ -116,6 +118,17 @@ def check(current):
         return v, {k: hashes[n] for k, n in names(v).items()}
 
 
+def verified_archive(current, v, kind, expected, part):
+    if (version(v) <= version(current) or kind not in ("arch", "source")
+            or not re.fullmatch("[0-9a-f]{64}", expected)):
+        raise Failure("invalid")
+    fetch(f"https://github.com/{REPO}/releases/download/v{v}/{names(v)[kind]}", part, LIMIT)
+    with part.open("rb") as stream:
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+    if not hmac.compare_digest(actual, expected):
+        raise Failure("invalid")
+
+
 def download(current, v, kind, expected, directory):
     if (version(v) <= version(current) or kind not in ("arch", "source")
             or not re.fullmatch("[0-9a-f]{64}", expected)):
@@ -127,23 +140,132 @@ def download(current, v, kind, expected, directory):
     # extract, execute or open the received archive automatically.
     with tempfile.TemporaryDirectory(dir=directory) as work:
         part = Path(work) / "download"
-        fetch(f"https://github.com/{REPO}/releases/download/v{v}/{filename}", part, LIMIT)
-        with part.open("rb") as stream:
-            actual = hashlib.file_digest(stream, "sha256").hexdigest()
-        if not hmac.compare_digest(actual, expected):
-            raise Failure("invalid")
+        verified_archive(current, v, kind, expected, part)
         try:
             os.link(part, dest)
         except FileExistsError:
             raise Failure("exists") from None
 
 
+DRIVER = "xmg-e20-dkms"
+PACMAN = "/usr/bin/pacman"
+
+
+def query(*args):
+    result = subprocess.run([PACMAN, *args], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            stdin=subprocess.DEVNULL, text=True, timeout=20)
+    if result.returncode:
+        raise Failure("manual")
+    return result.stdout.strip()
+
+
+def installed(current):
+    # Only update a pacman-owned app. Preserve an app-only installation.
+    if query("-Qoq", "/usr/bin/xmg-control-center") != BASE:
+        raise Failure("manual")
+    packages = {}
+    for name in (BASE, DRIVER):
+        try:
+            line = query("-Q", name)
+        except Failure:
+            if name == DRIVER:
+                continue
+            raise
+        package, _, value = line.partition(" ")
+        if package != name or not value:
+            raise Failure("manual")
+        packages[name] = value
+    if packages.get(BASE, "").partition("-")[0] != current:
+        raise Failure("manual")
+    return packages
+
+
+def native(current):
+    try:
+        return bool(installed(current))
+    except (Failure, OSError, subprocess.SubprocessError):
+        return False
+
+
+def unpack_packages(archive, directory, v, packages):
+    # Read regular members into fixed local files. Never execute the downloaded shell scripts.
+    folder = names(v)["arch"].removesuffix(".tar.gz")
+    paths = {}
+    release = None
+    with tarfile.open(archive, "r:gz") as bundle:
+        for member in bundle:
+            for name in packages:
+                prefix = f"{folder}/{name}-{v}-"
+                if not member.name.startswith(prefix):
+                    continue
+                suffix = member.name[len(prefix):]
+                match = re.fullmatch(r"([1-9][0-9]{0,8})-x86_64\.pkg\.tar\.zst", suffix)
+                if (not match or not member.isfile() or not 0 < member.size <= LIMIT
+                        or name in paths or release not in (None, match[1])):
+                    raise Failure("invalid")
+                release = match[1]
+                target = directory / f"{name}-{v}-{suffix}"
+                with bundle.extractfile(member) as source, target.open("xb") as dest:
+                    shutil.copyfileobj(source, dest)
+                paths[name] = target
+    if paths.keys() != packages.keys():
+        raise Failure("invalid")
+    return paths, f"{v}-{release}"
+
+
+def install(current, v, expected):
+    if version(v) <= version(current):
+        raise Failure("invalid")
+    packages = installed(current)
+    # The digest is supplied only by the native worker from the verified release offer.
+    # This private directory is removed on success, failed checks and polkit cancellation.
+    with tempfile.TemporaryDirectory(prefix="xmg-update-", dir="/tmp") as work:
+        root = Path(work)
+        archive = root / "download"
+        verified_archive(current, v, "arch", expected, archive)
+        paths, target = unpack_packages(archive, root, v, packages)
+        for name, path in paths.items():
+            if query("-Qp", str(path)) != f"{name} {target}":
+                raise Failure("invalid")
+            if version(packages[name].partition("-")[0]) >= version(v):
+                raise Failure("manual")
+        files = [str(paths[name]) for name in (BASE, DRIVER) if name in paths]
+        # Never silently install additional dependencies or switch package families.
+        plan = sorted(query("-Up", "--print-format", "%n %v", *files).splitlines())
+        if plan != sorted(f"{name} {target}" for name in packages) or installed(current) != packages:
+            raise Failure("manual")
+        # Only the native package transaction is elevated. Never time out or kill pacman.
+        result = subprocess.run(["/usr/bin/pkexec", "--disable-internal-agent", PACMAN,
+                                 "-U", "--noconfirm", *files], stdin=subprocess.DEVNULL,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if result.returncode == 126:
+            raise Failure("cancelled")
+        if result.returncode:
+            raise Failure("failed")
+        if installed(v) != dict.fromkeys(packages, target):
+            raise Failure("failed")
+        if DRIVER in packages:
+            for kernel in Path("/usr/lib/modules").glob("*/pkgbase"):
+                try:
+                    status = subprocess.run(["/usr/bin/dkms", "status", "-m", "xmg-e20", "-k",
+                                             kernel.parent.name], capture_output=True, text=True,
+                                            env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"}, timeout=20)
+                except (OSError, subprocess.SubprocessError):
+                    return "dkms"
+                if status.returncode or not status.stdout.strip().endswith(": installed"):
+                    return "dkms"
+        return "installed"
+
+
 def main(args):
     current, action, *extra = args
     if action == "check":
         v, hashes = check(current)
-        return {"status": "available" if v != current else "current", "version": v, **hashes}
+        return {"status": "available" if v != current else "current", "version": v,
+                "native": bool(hashes) and native(current), **hashes}
     v, expected = extra
+    if action == "install":
+        return {"status": install(current, v, expected)}
     download(current, v, action, expected, Path.home() / "Downloads")
     return {"status": "saved"}
 
@@ -155,6 +277,6 @@ if __name__ == "__main__":
         result = main(sys.argv[1:])
     except Failure as err:
         result = {"status": str(err)}
-    except (OSError, ValueError, subprocess.SubprocessError):
+    except (OSError, ValueError, tarfile.TarError, subprocess.SubprocessError):
         result = {"status": "failed"}
     print(json.dumps(result))

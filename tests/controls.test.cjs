@@ -333,3 +333,34 @@ test('only an authenticated offer shows release actions in all eight languages',
     [a.language, a.updates, a.capture] = before;
   }
 });
+
+
+test('managed upgrades replace the Arch download and show the result in all eight languages', () => {
+  const panel = vm.runInContext('updatePanel', context);
+  const a = api.app;
+  const previous = [a.language, a.updates, a.capture, a.updatePending];
+  try {
+    for (a.language of Object.keys(catalogs)) {
+      a.capture = false;
+      a.updates = {status: 'available', version: '0.7.0', native: true};
+      assert.match(panel(), /update:install/);
+      assert.doesNotMatch(panel(), /update:arch/);
+      a.updatePending = 'install';
+      assert.match(panel(), /data-do="update:install" disabled/);
+      assert.ok(panel().includes(catalogs[a.language].messages.ui_update_installing));
+      a.updatePending = false;
+      for (const error of ['cancelled','invalid','manual','failed']) {
+        a.updates.error = error;
+        assert.doesNotMatch(panel(), /ui_update_|undefined|NaN/);
+        assert.match(panel(), /update:install/);
+      }
+      for (const status of ['installed','dkms']) {
+        a.updates = {status};
+        assert.doesNotMatch(panel(), /update:install|update:arch|ui_update_/);
+        assert.ok(panel().includes(catalogs[a.language].messages['ui_update_' + status]));
+      }
+    }
+  } finally {
+    [a.language, a.updates, a.capture, a.updatePending] = previous;
+  }
+});

@@ -34,9 +34,11 @@ The settings directory is `$XDG_CONFIG_HOME/xmg-control-center`, normally `~/.co
 
 **Settings → General → Updates** checks the [latest stable release](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/latest). Automatic checks start enabled. The first check is due one minute after startup, then every 24 hours, including in the tray. If the network is unavailable, the app retries after an hour. It rechecks an outstanding offer on the next launch. Turn off **Automatic checks** to use **Check now** only.
 
-Before offering a newer version the app uses Cosign to verify the checksum manifest against the project's release workflow and exact version tag. A failed verification blocks the download. You can read the notes on GitHub or choose the Arch or source archive. The app checks SHA-256 before saving to `~/Downloads` and never overwrites an existing file.
+Before offering a newer release, the app verifies the signed checksum manifest against the release workflow and exact tag. Automatic checks never start an installation.
 
-Checking and downloading need no administrator privileges. The app sends no hardware configuration or personal settings to GitHub. It never extracts or installs the archive. Follow the [upgrade instructions](INSTALL.md#upgrading) for your installation method.
+On a pacman installation, select **Install update**, confirm the version and approve the administrator prompt. The app verifies the archive, updates only the installed XMG packages and removes its temporary files. Wait for fan trials to finish first. Restart after a successful update. If DKMS reports a problem, [check the driver](INSTALL.md#verify-the-installation) before restarting.
+
+Source downloads and manual archive downloads still go to `~/Downloads`. The app leaves existing files alone. See [manual upgrades](INSTALL.md#upgrading).
 
 ## Hardware profiles
 

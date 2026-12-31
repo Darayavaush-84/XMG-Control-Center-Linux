@@ -158,22 +158,24 @@ For this release the first two report 0.6.5 and the third reports 0.3.1. The DKM
 
 ## Upgrading
 
-Wait for temporary fan controls to finish, then choose **Quit** in the tray. Closing the window normally leaves the app running. The app can check and download updates without administrator privileges. It never installs them automatically.
+For a pacman installation, open **Settings → General → Updates**. When a newer signed release is available, choose **Install update** and confirm the version. Approve the system authentication prompt. The app checks the archive digest and asks pacman to update only the installed XMG packages. It removes its temporary files after completion, cancellation or failure. Wait for any fan trial and recovery to finish before starting. Check the result before restarting the computer.
 
-For a pacman installation, verify the new bundle as above. Check which packages you have with `pacman -Q xmg-neo-e20-control-center` and `pacman -Q xmg-e20-dkms`. The second package is optional. From the extracted bundle, use the example matching your installation. These filenames apply to 0.6.5-1.
+For a manual upgrade, choose **Quit** in the tray first. Closing the window normally leaves the app running.
+
+For a pacman installation, verify the new bundle as above. Check which packages you have with `pacman -Q xmg-neo-e20-control-center` and `pacman -Q xmg-e20-dkms`. The second package is optional. From the extracted bundle, use the example matching your installation. These filenames apply to 0.6.5-2.
 
 **App only**, including installations that already have module 0.3.1 from package 0.6.1-1.
 
 ```sh
 sha256sum --strict -c packages.sha256 &&
-  sudo pacman -U ./xmg-neo-e20-control-center-0.6.5-1-x86_64.pkg.tar.zst
+  sudo pacman -U ./xmg-neo-e20-control-center-0.6.5-2-x86_64.pkg.tar.zst
 ```
 
 **App and existing driver**, in one transaction.
 
 ```sh
 sha256sum --strict -c packages.sha256 &&
-  sudo pacman -U ./xmg-neo-e20-control-center-0.6.5-1-x86_64.pkg.tar.zst ./xmg-e20-dkms-0.6.5-1-x86_64.pkg.tar.zst
+  sudo pacman -U ./xmg-neo-e20-control-center-0.6.5-2-x86_64.pkg.tar.zst ./xmg-e20-dkms-0.6.5-2-x86_64.pkg.tar.zst
 ```
 
 Sign out and back in to restart the KDE indicator. If you updated the driver, check DKMS and reboot. The AUR package named `xmg-control-center` targets a different laptop. Check the origin of any existing installation before migrating.
@@ -226,4 +228,4 @@ Uninstallation keeps your profiles, lighting choices, update preferences and Lin
 
 ## Development
 
-From the source archive, `./install.sh --build` builds and runs tests without installing. On Arch, `packaging/package.sh` builds the single-file installer and its checksum, both archives, PKGBUILD and SHA256SUMS in `dist/0.6.5-1/`. Use a baseline Arch x86-64 build environment. On an optimized host, `XMG_CRT_DIR` can point to a directory containing the generic Arch glibc Scrt1.o. The packaging script checks the KDE indicator's ISA requirement.
+From the source archive, `./install.sh --build` builds and runs tests without installing. On Arch, `packaging/package.sh` builds the single-file installer and its checksum, both archives, PKGBUILD and SHA256SUMS in `dist/0.6.5-2/`. Use a baseline Arch x86-64 build environment. On an optimized host, `XMG_CRT_DIR` can point to a directory containing the generic Arch glibc Scrt1.o. The packaging script checks the KDE indicator's ISA requirement.

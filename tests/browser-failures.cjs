@@ -362,12 +362,34 @@ async function run() {
       await manageUpdate('arch');
       if (!document.querySelector('main').textContent.includes(t('ui_update_invalid')))
         throw Error('Integrity failure missing');
+      app.updates = {status: 'available', version: '0.7.0', native: true};
+      render();
+      if (actions('arch') || !actions('install')) throw Error('Wrong native update action');
+      actions('install').click();
+      if (!byId('confirm').open) throw Error('No update confirmation');
+      byId('confirm').querySelector('[data-do="cancel"]').click();
+      if (calls.includes('install')) throw Error('Cancel started an update');
+      inject.update = (_, {action}) => {
+        calls.push(action);
+        return new Promise(resolve => { finish = resolve; });
+      };
+      actions('install').click();
+      byId('confirm').querySelector('[data-do="confirm"]').click();
+      if (!actions('install').disabled) throw Error('Duplicate update allowed');
+      await manageUpdate('install');
+      finish({status: 'installed', version: '0.7.0'});
+      await new Promise(resolve => setTimeout(resolve, 0));
+      if (actions('install') || !document.querySelector('main').textContent.includes(t('ui_update_installed')))
+        throw Error('Update result missing');
+      app.updates = {status: 'available', version: '0.7.0', native: true};
+      render();
       delete inject.update;
       return calls;
     });
     assert.equal(updateCalls.filter(a => a === 'check').length, 1);
     assert.equal(updateCalls.filter(a => a === 'arch').length, 1);
     assert.ok(updateCalls.includes('disable'));
+    assert.equal(updateCalls.filter(a => a === 'install').length, 1);
     console.log('Update preference, single check, signed offer and blocked download OK');
 
     // Theme/scale boundaries and keyboard actionability, including all

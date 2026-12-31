@@ -15,6 +15,7 @@ macro_rules! catalog {
 catalog! {
     update_available,
     ui_update_path,
+    ui_update_trial,
     ui_wmi_io,
     ui_wmi_errors,
     ui_wmi_time,

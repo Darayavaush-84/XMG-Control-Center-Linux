@@ -559,17 +559,20 @@ function starting() {
 function updatePanel() {
   const u = app.updates || {};
   const busy = app.updatePending || u.busy;
+  const done = ['installed', 'dkms'].includes(u.status);
   const off = !!busy || app.capture;
   const available = u.status === 'available';
-  const status = busy ? t('ui_checking') : available
-    ? t('update_available') + ' ' + escapeHTML(u.version) + ' · ' + t('ui_update_signed')
+  const installing = app.updatePending === 'install' || u.installing;
+  const status = busy ? t(installing ? 'ui_update_installing' : 'ui_checking')
+    : u.error ? t(u.error === 'cancelled' ? 'auth_cancelled' : 'ui_update_' + u.error)
+    : available ? t('update_available') + ' ' + escapeHTML(u.version) + ' · ' + t('ui_update_signed')
     : u.status ? t('ui_update_' + u.status) : 'v' + escapeHTML(app.config.version);
-  const get = (kind, label) => button('update:' + kind, label, {off, primary: kind === 'arch'});
+  const get = (kind, label) => button('update:' + kind, label, {off, primary: ['arch', 'install'].includes(kind)});
+  const primary = u.native ? get('install', t('ui_update_install')) : get('arch', t('ui_update_arch'));
   return section(t('ui_updates'), panel(
-    row('GitHub Releases', status, button('update:check', t('ui_update_check'), {off, glyph: 'refresh'})) +
+    row('GitHub Releases', status, button('update:check', t('ui_update_check'), {off: off || done, glyph: 'refresh'})) +
     row(t('ui_update_auto'), t('ui_update_hint'), toggle('updateAuto', t('ui_update_auto'), app.config.updateAuto, off))
-  ) + (available ? `<div class="actions updateActions">${get('notes', t('ui_update_notes'))}${get('source', t('ui_update_source'))}${get('arch', t('ui_update_arch'))}</div>` : '') +
-    (u.error ? note(t('ui_update_' + u.error), 'warning') :
-      u.saved ? note(t('ui_update_saved') + ' · ~/Downloads/xmg-neo-e20-control-center-' + escapeHTML(u.version) +
+  ) + (available ? `<div class="actions updateActions">${get('notes', t('ui_update_notes'))}${get('source', t('ui_update_source'))}${primary}</div>` : '') +
+    (!u.error && u.saved ? note(t('ui_update_saved') + ' · ~/Downloads/xmg-neo-e20-control-center-' + escapeHTML(u.version) +
         (u.saved === 'arch' ? '-arch-x86_64.tar.gz' : '-source.tar.gz')) : ''));
 }

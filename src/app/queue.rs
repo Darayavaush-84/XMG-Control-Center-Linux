@@ -23,6 +23,8 @@ pub(super) struct Queue {
     pub login: Mutex<()>,
     pub display: super::screen::Screen,
     last_brightness: std::sync::atomic::AtomicU8,
+    // A fan trial and a package transaction must never start together.
+    pub upgrade_gate: Mutex<()>,
     pub fan_uncertain: std::sync::atomic::AtomicBool,
 }
 
@@ -81,6 +83,11 @@ impl Queue {
                 .manual(|| change.execute_single(self))
                 .map_err(str::to_owned);
         }
+        let _trial = if matches!(change, Change::TestCurve { .. }) {
+            Some(self.upgrade_gate.try_lock().map_err(|_| tr::wait())?)
+        } else {
+            None
+        };
         let screen_revision = self.display.revision();
         let priority = match change {
             Change::StopCurve | Change::Automatic { .. } => Priority::Recovery,

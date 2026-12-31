@@ -119,7 +119,7 @@ For the app alone, omit `--driver` from both commands. For a build and tests wit
 
 ## Updating
 
-**Settings → General → Updates** checks GitHub daily, including while the app runs in the tray. You can turn automatic checks off or select **Check now**. The app verifies the signature against the exact release tag and workflow. It saves your chosen archive in `~/Downloads` after checking its SHA-256. You decide when to install it.
+**Settings → General → Updates** checks GitHub daily, including while the app runs in the tray. You can turn automatic checks off or select **Check now**. The app verifies the signature against the exact release tag and workflow. For pacman installations, choose **Install update** and approve the administrator prompt. Only installed XMG packages are updated. The app checks the archive digest and removes temporary files afterwards. Manual downloads stay in `~/Downloads`.
 
 * On **Arch or CachyOS**, wait for fan trials to finish, choose **Quit** in the tray and [upgrade the installed packages with pacman](INSTALL.md#upgrading). If both the app and driver are installed through pacman, you can also rerun the <a href="#installation">one-line installer</a>.
 * For a **source installation**, use the old version's installer to remove it before installing the new version. Your preferences stay in your home directory.
