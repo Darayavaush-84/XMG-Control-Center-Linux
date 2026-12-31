@@ -1,3 +1,10 @@
+## XMG Hardware Diagnostic Tool 1.0 for Linux
+
+* Choose Basic, Advanced or Extended. Advanced is the default. Each report includes the diagnostic version and selected mode.
+* Inspect USB and HID capabilities, look for ACPI methods and compare hardware observations with the tested E20. Extended adds longer monitoring and an optional suspend and resume test.
+* Setup verifies the latest signed diagnostic script independently of Control Center releases. Verified bundles can use their included copy offline.
+* Review the local report before sharing. Nothing is uploaded automatically. A detailed report helps me assess a laptop but cannot guarantee support.
+
 ## XMG Control Center for Linux 0.6.5
 
 Changes since 0.6.3

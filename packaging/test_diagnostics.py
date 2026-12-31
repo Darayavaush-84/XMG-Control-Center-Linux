@@ -158,14 +158,14 @@ class DiagnosticTests(unittest.TestCase):
         with zipfile.ZipFile(archive) as z:
             self.assertEqual(json.loads(z.read("acpi-events.json"))["status"], "unavailable")
 
-    def test_table_hash_allowlist(self):
-        self.command.side_effect = None
-        self.command.return_value.stdout = "a" * 64 + "  " + str(d.SYS / "firmware/acpi/tables/SSDT2") + "\n"
-        data = {"SSDT2": {"sha256": None}, "MSDM": {"sha256": None}, "../junk": {"sha256": None}}
-        d.table_hashes(data)
-        self.assertEqual(data["SSDT2"]["sha256"], "a" * 64)
-        self.assertEqual(self.command.call_args.args[0], ["/usr/bin/sudo", "/usr/bin/sha256sum", "--",
-                                                       d.SYS / "firmware/acpi/tables/SSDT2"])
+    def test_table_read_allowlist(self):
+        data = {"SSDT2": {"size": 80}, "MSDM": {"size": 80}, "../junk": {"size": 80}}
+        with patch.object(d.subprocess, "check_output", return_value=b"x"*80) as get:
+            d.inspect_tables(data, True)
+        self.assertEqual(data["SSDT2"]["sha256"], hashlib.sha256(b"x"*80).hexdigest())
+        self.assertEqual(data["SSDT2"]["status"], "invalid header or checksum")
+        get.assert_called_once_with(["/usr/bin/sudo", "/usr/bin/head", "-c", "4194305", "--",
+                                     str(d.SYS / "firmware/acpi/tables/SSDT2")], timeout=90)
 
     def test_acpi_phases_and_archive(self):
         monitor = self.enterContext(patch.object(d, "Monitor")).return_value
@@ -190,7 +190,7 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(sum(len(x["events"]) for x in row["timeline"]), 3)
         self.assertEqual(log["events"][3]["attempt"], 2)
         with zipfile.ZipFile(d.save(data, self.base, log)) as z:
-            self.assertEqual(json.loads(z.read("acpi-events.json")), log)
+            self.assertEqual(json.loads(z.read("acpi-events.json")), log | {"diagnostic_version": d.VERSION, "mode": "basic"})
             self.assertIn(b"wmi PNP0C14:04 D2: 1 / 2 / 1", z.read("summary.txt"))
 
     def test_continuous_acpi_while_waiting(self):
@@ -227,3 +227,86 @@ class DiagnosticTests(unittest.TestCase):
         self.assertEqual(log["dropped"], 3)
         self.assertEqual(len(log["events"]), 1)
         self.assertEqual(log["events"][0]["phase"], "inventory")
+
+    def test_choice_and_report_version(self):
+        for choice, mode in (("1", "basic"), ("2", "advanced"), ("", "advanced"), ("3", "extended")):
+            with patch("builtins.input", return_value=choice):
+                self.assertEqual(d.mode_menu(), mode)
+            data = d.inventory(mode)
+            with zipfile.ZipFile(d.save(data, self.base, {"events": []})) as z:
+                self.assertIn(d.VERSION.encode(), z.comment)
+                self.assertIn(mode.title(), z.read("summary.txt").decode())
+                self.assertIn(f"Diagnostic Tool {d.VERSION}".encode(), z.read("summary.txt"))
+                for item in ("report.json", "acpi-events.json"):
+                    obj = json.loads(z.read(item))
+                    self.assertEqual(obj["diagnostic_version"], d.VERSION)
+                    self.assertEqual(obj["mode"], mode)
+
+    def test_exit_does_not_collect_or_save(self):
+        with patch("builtins.input", return_value="0"), patch.object(d, "EventSession") as session, \
+                patch.object(d.sys, "argv", ["diagnose.py"]), patch.object(d.os, "geteuid", return_value=1000):
+            d.main()
+        session.assert_not_called()
+        self.command.assert_not_called()
+
+    def test_hid_structure(self):
+        raw = bytes.fromhex("85 04 75 08 95 40 81 02 91 02 a4 95 08 b1 02 b4")
+        items = d.hid_layout(raw)
+        self.assertEqual([(i["type"], i["wire_bytes"]) for i in items],
+                         [("feature", 9), ("input", 65), ("output", 65)])
+        for bad in (b"", b"\x75", b"\xb4", b"\xfe\xff", b"\x85\x00", b"\x81\x01"):
+            self.assertIsNone(d.hid_layout(bad))
+
+    def test_aml_filters_unknown_names_and_bytes(self):
+        raw = bytearray(b"DSDT" + bytes(32) + b"\x14\x06WMBC\x03\x14\x06ABCD\x02private-value")
+        raw[4:8] = len(raw).to_bytes(4, "little")
+        raw[9] = (-sum(raw)) % 256
+        info = d.acpi_structure(bytes(raw), "DSDT")
+        self.assertEqual(info["method_candidates"], [{"name": "WMBC", "arguments": 3}])
+        self.assertNotIn("private", json.dumps(info))
+        self.assertNotEqual(d.acpi_structure(bytes(raw), "SSDT")["status"], "scanned")
+
+    def test_power_and_frequency(self):
+        old = {"intel-rapl:0.energy_uj": "95000000"}
+        new = {"intel-rapl:0.energy_uj": "5000000", "intel-rapl:0.max_energy_range_uj": "100000000",
+               "policy0.frequency_khz": "2200000", "hwmon0.coretemp.temp1_input": "56250"}
+        values = d.metrics(new, old, 2)
+        self.assertEqual(values["intel-rapl:0.mean_watts"], 5)
+        self.assertEqual(values["cpu.mean_policy_mhz"], 2200)
+        self.assertEqual(values["hwmon0.coretemp.temp1_input_c"], 56.25)
+        self.assertNotIn("intel-rapl:0.energy_uj", values)
+
+    def test_extended_window_can_end_early(self):
+        monitor = self.enterContext(patch.object(d, "Monitor")).return_value
+        monitor.sock = None
+        monitor.poll.return_value = []
+        session = d.EventSession()
+        with patch.object(d, "sample", return_value={"hwmon1.xmge20.fan1_input": "1700"}), \
+                patch.object(d.select, "select", return_value=([1], [], [])), \
+                patch.object(d.sys, "stdin", io.StringIO("\n")):
+            result = d.long_observation(session, "profile", 1, 120)
+        session.finish()
+        self.assertEqual(len(result["samples"]), 1)
+        self.assertEqual(result["ranges"]["hwmon1.xmge20.fan1_input_rpm"]["min"], 1700)
+
+    def test_advanced_skips_suspend_extended_offers_it(self):
+        for mode in ("advanced", "extended"):
+            data = d.inventory(mode)
+            with patch("builtins.input", return_value="s"), patch.object(d, "Monitor") as mock:
+                mock.return_value.sock = None
+                mock.return_value.poll.return_value = []
+                session = d.EventSession()
+                d.guided(data, session)
+                session.finish()
+            self.assertEqual("resume" in [s["test"] for s in data["tests"]], mode == "extended")
+
+    def test_privacy_gate_rejects_leaks_before_writing(self):
+        with self.assertRaises(ValueError):
+            d.save(d.inventory(), self.base, {"events": [{"class": "person@example.org"}]})
+        self.assertFalse(list(self.base.glob("xmg-report-*")))
+
+    def test_view_and_exit_never_open_browser(self):
+        data = d.inventory()
+        with patch("builtins.input", side_effect=["1", "2", "n", "3"]):
+            d.report_menu(data)
+        self.command.assert_not_called()

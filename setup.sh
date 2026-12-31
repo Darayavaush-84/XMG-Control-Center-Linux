@@ -5,7 +5,7 @@ export PATH=/usr/bin:/bin
 repo=Darayavaush-84/XMG-Control-Center-Linux
 url=https://github.com/$repo
 tool_tag=v0.6.5
-diagnostic_sha=18ad4eeb04dd5f29a5c6b99172ee57a1583ed5109d70226b782f992f645114c0
+diagnostic_channel=diagnostic-manifest
 app=xmg-neo-e20-control-center
 module=xmg-e20-dkms
 work=
@@ -21,16 +21,47 @@ temporary() {
     work=$(mktemp -d /tmp/xmg-setup.XXXXXXXXXX)
     trap 'rm -rf -- "$work"' EXIT
 }
+diagnostic_online() {
+    local base="https://raw.githubusercontent.com/$repo" revision digest signature
+    download --max-time 25 --max-filesize 262144 "$base/$diagnostic_channel/latest" -o "$work/latest" || return 1
+    {
+        read -r revision && read -r digest && read -r signature
+    } < "$work/latest" || fail 'Incomplete diagnostic manifest.'
+    [[ $revision =~ ^[0-9a-f]{40}$ && $digest =~ ^[0-9a-f]{64}$ && -n $signature ]] ||
+        fail 'Invalid diagnostic manifest.'
+    printf '%s\n%s\n' "$revision" "$digest" > "$work/manifest" || fail 'Cannot stage manifest.'
+    printf '%s' "$signature" | base64 --decode > "$work/signature" || fail 'Invalid diagnostic signature.'
+    cosign verify-blob --bundle "$work/signature" \
+        --certificate-identity "$url/.github/workflows/diagnostics.yml@refs/heads/main" \
+        --certificate-oidc-issuer https://token.actions.githubusercontent.com "$work/manifest" ||
+        fail 'Diagnostic signature verification failed.'
+    # Fetch the signed revision, even if main changed between these two downloads.
+    download --max-time 30 --max-filesize 1048576 "$base/$revision/diagnose.py" -o "$work/diagnose.py" || return 1
+    [[ $(sha256sum < "$work/diagnose.py") == "$digest  -" ]] || fail 'Diagnostic tool checksum mismatch.'
+}
 diagnose() {
-    local file
-    if [[ -f ${BASH_SOURCE[0]:-} && -f $(dirname "${BASH_SOURCE[0]}")/diagnose.py ]]; then
-        file=$(dirname "${BASH_SOURCE[0]}")/diagnose.py
-    else
-        temporary
-        file=$work/diagnose.py
-        download "https://raw.githubusercontent.com/$repo/$tool_tag/diagnose.py" -o "$file"
+    local folder= file=
+    if [[ -f ${BASH_SOURCE[0]:-} ]]; then
+        folder=$(dirname -- "${BASH_SOURCE[0]}")
+        if [[ -f $folder/packages.sha256 && -f $folder/diagnose.py && ! -L $folder/diagnose.py ]]; then
+            (cd "$folder" && grep -Fxq "$(sha256sum diagnose.py)" packages.sha256) ||
+                fail 'Local diagnostic tool checksum mismatch.'
+            file=$folder/diagnose.py
+        fi
     fi
-    [[ $(sha256sum < "$file") == "$diagnostic_sha  -" ]] || fail 'Diagnostic tool checksum mismatch.'
+    temporary
+    if ! command -v cosign >/dev/null && [[ -z $file ]]; then
+        command -v pacman >/dev/null && confirm 'Install Cosign via pacman to verify the diagnostic tool?' ||
+            fail 'Cosign is required for online diagnostics.'
+        sudo pacman -S --needed cosign
+    fi
+    if command -v cosign >/dev/null && command -v curl >/dev/null && diagnostic_online; then
+        file=$work/diagnose.py
+    elif [[ -n $file ]]; then
+        echo 'Online diagnostics unavailable. Using the checked copy in the local bundle.'
+    else
+        fail 'Diagnostics unavailable. Check your connection or use a verified Arch bundle.'
+    fi
     if ! command -v python3 >/dev/null; then
         command -v pacman >/dev/null && confirm 'Install Python via pacman for diagnostics?' || fail 'Python 3 is required.'
         sudo pacman -S --needed python

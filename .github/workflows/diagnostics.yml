@@ -1,0 +1,74 @@
+name: Sign hardware diagnostics
+on:
+  push:
+    branches: [main]
+    paths:
+      - diagnose.py
+      - .github/workflows/diagnostics.yml
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: diagnostic-manifest
+  cancel-in-progress: true
+
+jobs:
+  test:
+    if: github.repository == 'Darayavaush-84/XMG-Control-Center-Linux' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Test the exact script with offline hardware fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q
+          git fetch -q --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD -- diagnose.py packaging/test_diagnostics.py
+          python3 -B -m unittest discover -s packaging -p test_diagnostics.py
+
+  sign:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab
+        with:
+          cosign-release: 'v3.1.7'
+      - name: Sign the source revision and diagnostic digest
+        run: |
+          set -euo pipefail
+          git init -q -b diagnostic-manifest
+          git remote add origin "https://github.com/$GITHUB_REPOSITORY.git"
+          git fetch -q --depth=1 origin "$GITHUB_SHA"
+          git show "$GITHUB_SHA:diagnose.py" > "$RUNNER_TEMP/diagnose.py"
+          test "$(stat -c %s "$RUNNER_TEMP/diagnose.py")" -le 1048576
+          digest=$(sha256sum "$RUNNER_TEMP/diagnose.py" | cut -d' ' -f1)
+          printf '%s\n%s\n' "$GITHUB_SHA" "$digest" > manifest
+          cosign sign-blob --yes --bundle signature manifest
+          cosign verify-blob --bundle signature \
+            --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/diagnostics.yml@refs/heads/main" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com manifest
+          { cat manifest; base64 -w0 signature; echo; } > "$RUNNER_TEMP/latest"
+      - name: Publish only the signed manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh auth setup-git
+          remote=$(git ls-remote origin refs/heads/diagnostic-manifest)
+          if [[ -n "$remote" ]]; then
+            git fetch --depth=1 origin refs/heads/diagnostic-manifest
+            git switch -C diagnostic-manifest FETCH_HEAD
+          fi
+          cp "$RUNNER_TEMP/latest" latest
+          git add -- latest
+          git -c user.name='XMG Control Center' -c user.email='xmg-control-center@users.noreply.github.com' \
+            commit -m "Update signed diagnostic manifest for $GITHUB_SHA"
+          git push origin HEAD:refs/heads/diagnostic-manifest

@@ -19,10 +19,10 @@ If you have already verified and extracted the Arch bundle, run `bash setup.sh -
 
 ### Verify the setup script before running it
 
-For a fixed version of the installer, use the following command from a trusted copy of this guide. It verifies the SHA-256 digest of `setup.sh` from tag `v0.6.5` before running it. The installer still selects the latest stable release.
+This command checks the SHA-256 digest of the setup script on `main` against this guide. Use a trusted copy and refresh the command if setup changes. The installer still selects the latest stable release.
 
 ```bash
-bash -c 'set -e; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh; rmdir $d" EXIT; curl -qfsS https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/v0.6.5/setup.sh -o "$d/setup.sh"; echo "955811ec62541e9c14a62baf351b8f5e5e579f3c5648e1a0973290b5eecbf865  $d/setup.sh" | sha256sum -c -; bash "$d/setup.sh"'
+bash -c 'set -e; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh; rmdir $d" EXIT; curl -qfsS https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/main/setup.sh -o "$d/setup.sh"; echo "193e10bd4b60b8ac210ee25161ae0f6c814307aeb8cb40728946e188cd55c7d7  $d/setup.sh" | sha256sum -c -; bash "$d/setup.sh"'
 ```
 
 ## Single-file installer
@@ -31,23 +31,35 @@ From the directory containing a trusted copy of `xmg-0.6.5.run`, run `bash xmg-0
 
 ## Hardware diagnostics
 
-Run `python3 -IB diagnose.py` from a writable directory on Linux with Python 3.11 or later. You can also use `bash setup.sh --diagnose`. Run as a regular user. For an unattended local inventory, run `python3 -IB diagnose.py --inventory-only`. Use `--output DIRECTORY` to choose an existing parent directory.
+**XMG Hardware Diagnostic Tool 1.0** runs on Linux with Python 3.11 or newer. It does not require the Control Center or the E20 module. From a writable directory, run the following command as a regular user.
 
-The inventory works without an XMG driver. It records selected board and firmware fields, CPU and graphics hardware, WMI interfaces, ACPI metadata, ITE and internal HID identifiers, power limits, battery status, lighting, thermal and fan readings exposed by Linux. If ACPI tables are restricted, an optional sudo prompt runs only the system checksum tool on DSDT and SSDT files. The report excludes raw tables, firmware images, system UUIDs, serial numbers, network addresses, log files and typed text. WMI GUIDs identify firmware interfaces.
+```bash
+curl -fsSL https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/main/setup.sh | bash -s -- --diagnose
+```
 
-After inventory, choose whether to run guided observations. Record an idle reference first. Try the physical profile button up to three times, keyboard and screen brightness, the light bar, AC disconnection and reconnection, another dedicated function button and manual suspend and resume. Skip any step you cannot perform safely. Save work before suspend. Restore the original mode, lighting and power connection yourself. The tool never sends EC commands, listens for keystrokes, changes settings or triggers suspend.
+This runs the setup script from `main`. Setup uses Cosign to verify the diagnostic manifest signed by the repository’s diagnostics workflow on `main`. It downloads `diagnose.py` from the exact signed commit, checks its SHA-256 and removes the temporary download when the tool exits. If the network is unavailable, an installer with a verified local bundle can use its included copy. A bad signature or checksum stops the online run. Previously distributed 0.6.5 bundles keep their original diagnostics.
 
-ACPI monitoring starts before inventory and ends before the files are saved, including time spent at prompts. It requires Linux `genl` and ACPI multicast access. Inventory-only runs cover only the collection period. Linux may not expose every button or lid transition. The report distinguishes an unavailable or interrupted monitor from a session with no notifications. Unknown sources use a generic category and an 8-bit notification code. Raw payloads and arbitrary device names are excluded.
+From a trusted checkout, use `python3 -IB diagnose.py` to run the local file. Use `--version` to check the tool version, `--mode basic`, `--mode advanced` or `--mode extended` to skip the first menu, or `--inventory-only` for an unattended Basic report without sudo or a browser. Use `--output DIRECTORY` to choose an existing parent directory.
 
-Wait for the action instruction, perform the step and press Enter. Each completed step compares notifications during the baseline, the action until Enter and the observation period afterwards. Counts cover different durations. The report includes the duration of each phase. A notification alone cannot identify the setting that changed. Session times include suspend time. Sensor times are relative to the start of the action and exclude suspend time. Discarding a step removes its notifications. Ctrl+C during guided tests saves completed steps.
+| Mode | What it collects | Typical time budget |
+| --- | --- | --- |
+| Basic | Board and firmware versions, CPU and GPU identifiers, WMI and ACPI inventory, available sensors, battery, lighting and power limits. | About 30 seconds |
+| Advanced (default) | Basic plus USB endpoints, declared ITE HID reports, ACPI method candidates, readings and optional guided tests. | 5 to 10 minutes |
+| Extended | Advanced plus optional monitoring at idle and after profile changes, and a manual suspend and resume test. | 15 to 30 minutes |
 
-Review the three files in the private report folder before sharing the ZIP.
+Times are estimates. You can skip any step. For restricted ACPI tables the tool asks before using sudo for bounded reads of DSDT and SSDT files. It checks table headers and checksums, then looks for selected method declarations in memory. It never evaluates firmware code or saves raw tables. This limited scan can miss methods and can return false positives. A matching name, notification or controller ID cannot establish driver compatibility.
 
-* `summary.txt` lists notification counts by phase and changes in readings.
-* `report.json` contains hardware information, sensor timelines, optional visual feedback and per-test comparisons.
-* `acpi-events.json` holds the session timeline, including WMI, battery, AC adapter, display, lid and special button notifications. It retains up to 4,096 notifications and counts excess events.
+Start on AC power and note your current settings. Wait for the prompt, try the named control and press Enter. The tool compares ACPI notifications before, during and after each action. If possible, use the performance button up to three times to complete a cycle. Restore settings yourself. Never disconnect power with a low or unreliable battery. Save work before suspend. The tool never triggers sleep or changes hardware settings itself.
 
-Hardware combinations and firmware hashes can still distinguish configurations. The optional GitHub link opens a public issue form with generic text. No report is sent. Attach the ZIP manually only if you are comfortable publishing its contents.
+Extended monitoring offers 2, 5 or 10 minutes per window. Press Enter to end a window early. The tool records available fan speeds, temperatures, frequencies, battery readings and power limits, plus estimated average power when energy counters are readable. It generates no load. Times in the ACPI timeline include time asleep. Active sensor times exclude it. Linux `genl` and ACPI multicast access are needed for notifications. Missing readings do not prove a feature is absent.
+
+The final menu lets you view the summary, open a public GitHub issue form or exit. Each report identifies the tool version and mode. The local ZIP contains three files.
+
+* `summary.txt` summarises the hardware, comparisons and guided observations.
+* `report.json` contains structured readings, user observations and any monitoring windows.
+* `acpi-events.json` holds up to 4,096 filtered notifications and a count of excess events.
+
+The tool omits system UUIDs, serial numbers, network addresses, log files and typed text. WMI GUIDs identify interfaces. Hardware combinations and firmware hashes can still distinguish configurations. Review the files before attaching the ZIP manually to a public issue. No report is uploaded automatically. A detailed report helps me assess compatibility without guaranteeing support.
 
 ## Check the laptop first
 

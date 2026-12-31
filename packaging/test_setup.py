@@ -17,7 +17,7 @@ class SetupTests(unittest.TestCase):
         self.bin.mkdir()
         self.log = self.base / "log"
         self.log.touch()
-        for cmd in "awk grep sha256sum tar gzip mktemp rm dirname cut cat".split():
+        for cmd in "awk grep sha256sum base64 tar gzip mktemp rm dirname cut cat".split():
             (self.bin / cmd).symlink_to(shutil.which(cmd))
         self.sys = self.base / "dmi"
         self.sys.mkdir()
@@ -97,17 +97,56 @@ class SetupTests(unittest.TestCase):
         (self.sys / "ec_firmware_release").write_text("1.99")
         self.assertEqual(self.invoke("--check"), "")
 
-    def test_diagnostic_hash(self):
-        digest = hashlib.sha256((ROOT / "diagnose.py").read_bytes()).hexdigest()
-        self.assertIn("diagnostic_sha=" + digest, SCRIPT)
-        shutil.copyfile(ROOT / "diagnose.py", self.base / "diagnose.py")
+    def diagnostic_fixture(self):
+        payload = (ROOT / "diagnose.py").read_bytes()
+        (self.base / "payload").write_bytes(payload)
+        manifest = "a"*40 + "\n" + hashlib.sha256(payload).hexdigest() + "\nZmFrZQ==\n"
+        (self.base / "latest").write_text(manifest)
+        self.fake("curl", """
+        case "$*" in
+            *diagnostic-manifest/latest*) cat "$BASE/latest" > "${!#}" ;;
+            *aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/diagnose.py*) cat "$BASE/payload" > "${!#}" ;;
+            *) exit 1 ;;
+        esac""")
+
+    def test_unknown_model_fetches_signed_diagnostics(self):
+        self.diagnostic_fixture()
         (self.sys / "board_name").write_text("GMxTGxx")
         calls = self.invoke()
+        self.assertIn("diagnostics.yml@refs/heads/main", calls)
+        self.assertIn("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/diagnose.py", calls)
         self.assertIn("python3 -IB", calls)
         self.assertNotIn("sudo", calls)
+        self.assertNotIn("/v0.6.5/diagnose.py", calls)
 
     def test_tampered_diagnostic(self):
-        (self.base / "diagnose.py").write_text("wrong")
+        self.diagnostic_fixture()
+        (self.base / "payload").write_text("wrong")
+        self.assertNotIn("python3", self.invoke("--diagnose", success=False))
+
+    def test_offline_verified_bundle(self):
+        self.local_fixture()
+        self.fake("curl", "exit 7")
+        calls = self.invoke("--diagnose")
+        self.assertIn("python3 -IB " + str(self.base / "diagnose.py"), calls)
+
+    def test_invalid_signature_never_falls_back(self):
+        self.diagnostic_fixture()
+        self.local_fixture()
+        calls = self.invoke("--diagnose", VERIFY="1", success=False)
+        self.assertNotIn("python3", calls)
+        self.assertNotIn("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/diagnose.py", calls)
+
+    def test_bad_manifest_or_untrusted_local_copy(self):
+        self.diagnostic_fixture()
+        (self.base / "latest").write_text("incomplete")
+        (self.base / "diagnose.py").write_text("untrusted")
+        calls = self.invoke("--diagnose", success=False)
+        self.assertNotIn("python3", calls)
+
+    def test_no_bundled_fallback_if_offline(self):
+        self.fake("curl", "exit 7")
+        (self.base / "diagnose.py").write_text("untrusted")
         self.assertNotIn("python3", self.invoke("--diagnose", success=False))
 
     def test_wrong_signature(self):
@@ -172,7 +211,7 @@ class SetupTests(unittest.TestCase):
     def test_published_command_validates_before_running(self):
         line = next(line for line in (ROOT / "INSTALL.md").read_text().splitlines() if line.startswith("bash -c '"))
         self.assertIn(hashlib.sha256((ROOT / "setup.sh").read_bytes()).hexdigest(), line)
-        self.assertIn("/v0.6.5/setup.sh", line)
+        self.assertIn("/main/setup.sh", line)
         (self.bin / "rmdir").symlink_to(shutil.which("rmdir"))
         self.fake("bash", 'echo "approved"')
         self.fake("curl", 'cat "$PAYLOAD" > "${!#}"')

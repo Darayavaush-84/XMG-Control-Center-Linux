@@ -50,3 +50,7 @@ This does not install the application. For a focused check, choose the relevant 
 Fork the repository and keep each change focused. Explain the problem, the user-visible effect, how you tested it and any remaining limitations. Include screenshots for visible changes. Keep local measurements, generated packages and machine-specific files out of the commit.
 
 See [NOTICE](NOTICE) for the licensing terms of each component.
+
+## Updating Linux diagnostics
+
+Keep the tool version in `diagnose.py` independent of the desktop version. Bump `VERSION` when the diagnostic behaviour changes and run `python3 -B -m unittest discover -s packaging -p test_diagnostics.py`. A push changing the script on `main` runs the fixture tests and signs the source revision and SHA-256. The workflow publishes a single `latest` file on `diagnostic-manifest`. No app build, release asset change or tag is required. Check the workflow result and run the diagnostic command in the README. A failed workflow leaves the previous signed version available.

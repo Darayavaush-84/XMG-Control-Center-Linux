@@ -31,7 +31,7 @@ archive() {
 sources=$(python3 -IB packaging/layout.py module-files)
 mapfile -t driver_sources <<< "$sources"
 archive "$work/$name-source.tar.gz" --transform "s,^,$name/," \
-    LICENSE LICENSES/*.txt THIRD_PARTY.txt GUIDE.md CONTRIBUTING.md docs/images/*.png .github/workflows/release.yml \
+    LICENSE LICENSES/*.txt THIRD_PARTY.txt GUIDE.md CONTRIBUTING.md docs/images/*.png .github/workflows/release.yml .github/workflows/diagnostics.yml \
     locales/*.json locales/README.md ui/flags/*.svg Cargo.toml Cargo.lock build.rs tauri.conf.json README.md CHANGELOG.md INSTALL.md NOTICE .gitignore install.sh setup.sh diagnose.py \
     xmg*.desktop xmg-control-center.svg 70-*.rules assets/icon.png ui/index.html ui/neo-15-e20.png ui/*.{css,js} ui/fonts/*.{ttf,txt} tests/*.{js,cjs,json} benchmarks/*.{md,py,cpp} \
     src/*.{rs,py} src/{app,i18n}/*.rs driver/*.{md,py,policy,c} \

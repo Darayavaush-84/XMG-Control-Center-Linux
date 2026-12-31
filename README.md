@@ -77,7 +77,7 @@ Setup selects the kernel headers, installs dependencies and checks the driver bu
 
 * **Local installer**. If you already have a trusted copy of `xmg-0.6.5.run`, run `bash xmg-0.6.5.run` from its folder. It includes both packages and the diagnostic tool.
 * **Extracted Arch bundle**. After [verifying the archive](INSTALL.md#verify-the-download), run `bash setup.sh --local` in the extracted folder.
-* **Other models**. Run `python3 -IB diagnose.py` from the extracted folder to help me assess your laptop. **I can’t guarantee support for models I don’t own.** See the <a href="#faq">FAQ</a> before sharing a report.
+* **Other models**. Run the [Linux diagnostic tool](INSTALL.md#hardware-diagnostics) to help me assess your laptop. **I can’t guarantee support for models I don’t own.** See the <a href="#faq">FAQ</a> before sharing a report.
 
 <details>
 <summary><strong>Manual installation on Arch Linux and CachyOS</strong></summary>
@@ -190,11 +190,32 @@ A shared chassis or keyboard alone does not establish compatibility. The [experi
 <details>
 <summary>What does the diagnostic tool do? Does sharing a report guarantee support?</summary>
 
-The [diagnostic tool](INSTALL.md#hardware-diagnostics) saves a local ZIP with hardware details, firmware versions and sensor readings. Optional guided tests record changes and ACPI notifications that Linux exposes when you press the profile button, adjust keyboard lighting or resume from sleep.
+The [Linux diagnostic tool](INSTALL.md#hardware-diagnostics) saves a local ZIP with hardware details, firmware versions and sensor readings. Optional guided tests record changes and ACPI notifications that Linux exposes when you press the profile button, adjust keyboard lighting or resume from sleep.
 
 It doesn’t install drivers, change hardware settings, record keystrokes or upload anything automatically. Review the ZIP before attaching it to a public GitHub issue.
 
 **Sharing a report doesn’t guarantee support.** Whether I can add support depends on what the report reveals, how complex the changes are and how much time I have. For models I don’t own, I may need your help testing changes.
+
+</details>
+
+<details>
+<summary>What is the difference between Basic, Advanced and Extended diagnostics?</summary>
+
+| Mode | When to choose it |
+| --- | --- |
+| **Basic** | Start here if you only have a moment. The automatic inventory identifies the hardware and firmware and lists available sensors. |
+| **Advanced** (default) | Choose this for most support requests. It adds ACPI and USB/HID analysis and lets you show what changes when you press the profile button or adjust the lighting. |
+| **Extended** | Choose this for cooling, power or wake issues. It adds longer monitoring and an optional suspend and resume test. |
+
+The more detail you can provide, the easier it is for me to distinguish a repeatable response from an unrelated change. For example, a longer recording can reveal a delayed fan response that a single reading would miss. Every guided test is optional. Even an Extended report cannot guarantee support.
+
+Run the latest signed diagnostic tool on Linux without installing Control Center:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/main/setup.sh | bash -s -- --diagnose
+```
+
+Press Enter for Advanced. The report includes the tool version and mode. Review it before sharing.
 
 </details>
 

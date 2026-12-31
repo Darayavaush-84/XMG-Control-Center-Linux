@@ -16,6 +16,8 @@ import threading
 import time
 import zipfile
 
+VERSION = "1.0"
+MODES = ("basic", "advanced", "extended")
 SYS = Path("/sys")
 ISSUE = "https://github.com/Darayavaush-84/XMG-Control-Center-Linux/issues/new?title=%5BHardware%20support%5D%20&body=I%20would%20like%20to%20request%20support%20for%20this%20model.%20I%20have%20reviewed%20the%20attached%20diagnostic%20report."
 GUID = r"[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}"
@@ -47,7 +49,10 @@ def fields(node, names):
 def driver(node):
     link = node / "driver"
     if link.is_symlink():
-        name = link.readlink().name
+        try:
+            name = link.readlink().name
+        except OSError:
+            return None
         if re.fullmatch(r"[a-zA-Z0-9_.-]{1,48}", name):
             return name
     return None
@@ -117,22 +122,122 @@ def tables():
     return result
 
 
-def table_hashes(data):
-    # Only hash fixed kernel table names. Never run this script or an AML interpreter as root.
-    missing = [SYS / "firmware/acpi/tables" / name for name, row in data.items()
-               if not row["sha256"] and re.fullmatch(r"(?:DSDT|SSDT[0-9]*)", name)]
-    if not missing:
-        return
-    try:
-        out = subprocess.run(["/usr/bin/sudo", "/usr/bin/sha256sum", "--", *missing],
-                             stdout=subprocess.PIPE, timeout=90, text=True)
-    except (OSError, subprocess.SubprocessError):
-        print("Table hashes unavailable. Continuing without them.")
-        return
-    for line in out.stdout.splitlines():
-        value, _, path = line.partition("  ")
-        if re.fullmatch("[a-f0-9]{64}", value) and Path(path) in missing:
-            data[Path(path).name]["sha256"] = value
+# Only retain recognised ACPI names, never AML bodies or arbitrary firmware strings.
+ACPI_NAMES = re.compile(rb"WM[A-Z0-9]{2}|W[EQ][0-9A-F]{2}|[RW]KBC|OEM[FG]|_Q[0-9A-F]{2}|"
+                        rb"_PTS|_WAK|_S[0345]D|_B(IF|IX|ST|TP|CL|CM|QC)|_PSR|_F(IF|SL|ST)|_TMP")
+
+
+def acpi_structure(raw, name):
+    """Conservative scan for simple MethodOp declarations. Does not evaluate AML."""
+    if (len(raw) < 36 or raw[:4] != name[:4].encode() or
+            int.from_bytes(raw[4:8], "little") != len(raw) or sum(raw) % 256):
+        return {"status": "invalid header or checksum"}
+    found = set()
+    for match in re.finditer(rb"\x14", raw[36:]):
+        pos = 36 + match.start() + 1
+        if pos >= len(raw):
+            continue
+        lead = raw[pos]
+        count = lead >> 6
+        if count and lead & 0x30:
+            continue
+        size = lead & (15 if count else 63)
+        for i, byte in enumerate(raw[pos + 1:pos + 1 + count]):
+            size |= byte << (4 + 8 * i)
+        start = pos + 1 + count
+        end = pos + size
+        if raw[start:start + 1] == b"\\":
+            start += 1
+        if end > len(raw) or start + 5 > end:
+            continue
+        method = raw[start:start + 4]
+        if ACPI_NAMES.fullmatch(method):
+            found.add((method.decode(), raw[start + 4] & 7))
+    return {"status": "scanned", "method_candidates": [
+        {"name": key, "arguments": args} for key, args in sorted(found)]}
+
+
+def inspect_tables(data, privileged=False):
+    for name, row in data.items():
+        if not re.fullmatch(r"(?:DSDT|SSDT[0-9]*)", name):
+            continue
+        path = SYS / "firmware/acpi/tables" / name
+        limit = 4 * 1024 * 1024
+        if not 36 <= row["size"] <= limit:
+            row["status"] = "unsupported size"
+            continue
+        try:
+            with path.open("rb") as f:
+                raw = f.read(limit + 1)
+        except OSError:
+            row["status"] = "unavailable"
+            if not privileged:
+                continue
+            try:
+                # The only privileged operation is a bounded read of a fixed sysfs file.
+                raw = subprocess.check_output(["/usr/bin/sudo", "/usr/bin/head", "-c", str(limit + 1),
+                                               "--", str(path)], timeout=90)
+            except (OSError, subprocess.SubprocessError):
+                print("Access unavailable. Continuing without additional privileged reads.")
+                privileged = False
+                continue
+        if len(raw) == row["size"]:
+            row["sha256"] = hashlib.sha256(raw).hexdigest()
+            row.update(acpi_structure(raw, name))
+        else:
+            row["status"] = "incomplete"
+
+
+def hid_layout(raw):
+    """Count declared bits per report ID and direction, without opening hidraw."""
+    pos, bits, count, number = 0, 0, 0, 0
+    stack, totals = [], {}
+    kinds = {0x80: "input", 0x90: "output", 0xb0: "feature"}
+    while pos < len(raw):
+        prefix = raw[pos]
+        pos += 1
+        if prefix == 0xfe:  # Long item
+            if pos + 2 > len(raw) or pos + 2 + raw[pos] > len(raw):
+                return None
+            pos += 2 + raw[pos]
+            continue
+        length = (0, 1, 2, 4)[prefix & 3]
+        if pos + length > len(raw):
+            return None
+        value = int.from_bytes(raw[pos:pos + length], "little")
+        pos += length
+        tag = prefix & 0xfc
+        if tag == 0x74:
+            bits = value
+        elif tag == 0x94:
+            count = value
+        elif tag == 0x84:
+            if not 1 <= value <= 255:
+                return None
+            number = value
+        elif tag == 0xa4:
+            if len(stack) >= 32:
+                return None
+            stack.append((bits, count, number))
+        elif tag == 0xb4:
+            if not stack:
+                return None
+            bits, count, number = stack.pop()
+        elif tag in kinds:
+            key = number, kinds[tag]
+            totals[key] = totals.get(key, 0) + bits * count
+            if not 0 < totals[key] <= 524288:
+                return None
+    if stack or not totals:
+        return None
+    return [{"id": n, "type": direction, "payload_bits": length,
+             "wire_bytes": (length + 7) // 8 + int(n != 0)}
+            for (n, direction), length in sorted(totals.items())]
+
+
+def endpoints(interface):
+    return [fields(ep, "bEndpointAddress direction type wMaxPacketSize bInterval")
+            for ep in nodes(interface, r"ep_[0-9a-fA-F]{2}")]
 
 
 def wmi():
@@ -145,7 +250,7 @@ def wmi():
     return interfaces
 
 
-def devices():
+def devices(detailed=False):
     pci, keyboards, hid = [], [], []
     for p in nodes(SYS / "bus/pci/devices", r"[a-fA-F0-9:.]+"):
         kind = read(p / "class", "0x[0-9a-fA-F]{6}")
@@ -153,13 +258,29 @@ def devices():
             pci.append({"driver": driver(p), **fields(p, "class vendor device revision subsystem_vendor subsystem_device")})
     for p in nodes(SYS / "bus/usb/devices", r"\d+-[\d.]+"):
         # Limit the report to ITE lighting controllers and fixed internal HID devices.
-        interfaces = [fields(i, "bInterfaceNumber bInterfaceSubClass bInterfaceProtocol")
-                      for i in sorted(p.glob(p.name + ":*")) if read(i / "bInterfaceClass") == "03"]
+        interfaces = []
+        if read(p / "idVendor") != "048d" and read(p / "removable") != "fixed":
+            continue
+        for i in sorted(p.glob(p.name + ":*")):
+            if read(i / "bInterfaceClass") != "03":
+                continue
+            interface = fields(i, "bInterfaceNumber bInterfaceSubClass bInterfaceProtocol")
+            if detailed:
+                interface["endpoints"] = endpoints(i)
+            interfaces.append(interface)
         if read(p / "idVendor") == "048d" or (interfaces and read(p / "removable") == "fixed"):
             keyboards.append({**fields(p, "idVendor idProduct bcdDevice"), "interfaces": interfaces})
     for p in nodes(SYS / "bus/hid/devices", r"0003:048[Dd]:[0-9a-fA-F]{4}\.[0-9a-fA-F]+"):
-        hid.append({"product": p.name[10:14], "driver": driver(p),
-                    "descriptor_sha256": digest(p / "report_descriptor")})
+        descriptor = p / "report_descriptor"
+        item = {"product": p.name[10:14], "driver": driver(p), "descriptor_sha256": digest(descriptor)}
+        if detailed:
+            try:
+                with descriptor.open("rb") as f:
+                    raw = f.read(65537)
+                item["reports"] = hid_layout(raw) if len(raw) <= 65536 else None
+            except OSError:
+                item["reports"] = None
+        hid.append(item)
     return {"pci_controllers": pci, "internal_usb_or_ite": keyboards, "ite_hid": hid}
 
 
@@ -250,15 +371,17 @@ def fast_paths(paths):
             or k.endswith(".online")}
 
 
-def inventory():
+def inventory(mode="basic"):
     paths, details = sensors()
-    data = {"schema": 1, "kernel": kernel(), "dmi": fields(SYS / "class/dmi/id", DMI),
-            "cpu": cpu_model(), "platform": platform_details(), "devices": devices(), "acpi_tables": tables(), "wmi": wmi(),
+    data = {"schema": 2, "diagnostic_version": VERSION, "mode": mode, "kernel": kernel(), "dmi": fields(SYS / "class/dmi/id", DMI),
+            "cpu": cpu_model(), "platform": platform_details(), "devices": devices(mode != "basic"), "acpi_tables": tables(), "wmi": wmi(),
             "modules": {m: read(SYS / "module" / m / "version") or "loaded"
                         for m in MODULES if (SYS / "module" / m).is_dir()},
             "sleep_modes": read(SYS / "power/mem_sleep", r"[a-zA-Z0-9 \[\]]+"),
             "hotkeys": hotkeys(), "interfaces": details, "baseline": sample(paths),
             "event_monitor": "not requested", "tests": []}
+    if mode != "basic":
+        data["measurements"] = metrics(sample(live_paths()))
     return data
 
 
@@ -428,6 +551,92 @@ def yes(prompt):
     return ask(prompt + " [y/N] ", ("y", "n"), "n") == "y"
 
 
+def live_paths():
+    paths, _ = sensors()
+    for node in nodes(SYS / "devices/system/cpu/cpufreq", r"policy[0-9]+"):
+        path = node / "scaling_cur_freq"
+        if path.is_file():
+            paths[node.name + ".frequency_khz"] = path
+    for card in nodes(SYS / "class/drm", r"card[0-9]+"):
+        for attr in ("gt_cur_freq_mhz", "gt_act_freq_mhz", "device/gpu_busy_percent"):
+            path = card / attr
+            if path.is_file():
+                paths[card.name + "." + path.name] = path
+    for cap in nodes(SYS / "class/powercap", r"(intel|amd)-rapl:[0-9]+"):
+        for attr in ("energy_uj", "max_energy_range_uj"):
+            path = cap / attr
+            if path.is_file():
+                paths[cap.name + "." + attr] = path
+    return paths
+
+
+def metrics(values, previous=None, elapsed=0):
+    """Normalise public sysfs units. Cumulative energy counters stay local."""
+    results = {}
+    frequencies = []
+    for key, raw in values.items():
+        if not raw or not re.fullmatch(r"-?[0-9]{1,18}", raw):
+            continue
+        value = int(raw)
+        if key.endswith(".frequency_khz"):
+            frequencies.append(value / 1000)
+        elif re.search(r"\.temp[0-9]+_input$", key):
+            results[key + "_c"] = value / 1000
+        elif re.search(r"\.fan[0-9]+_input$", key):
+            results[key + "_rpm"] = value
+        elif key.endswith(("_power_limit_uw", ".power_now")) or re.search(r"\.power[0-9]+_(cap|average)$", key):
+            results[key + "_watts"] = round(value / 1e6, 3)
+        elif key.endswith(("_freq_mhz", ".gpu_busy_percent", ".capacity")):
+            results[key] = value
+        elif key.endswith(".energy_uj") and elapsed > 0 and previous:
+            prior = previous.get(key)
+            if not prior or not prior.isdecimal():
+                continue
+            delta = value - int(prior)
+            domain = key.rsplit(".", 1)[0]
+            if delta < 0:
+                modulus = values.get(domain + ".max_energy_range_uj")
+                if not modulus or not modulus.isdecimal():
+                    continue
+                delta += int(modulus)
+            watts = delta / 1e6 / elapsed
+            if 0 <= watts <= 1000:
+                results[domain + ".mean_watts"] = round(watts, 3)
+    if frequencies:
+        results["cpu.mean_policy_mhz"] = round(sum(frequencies) / len(frequencies), 1)
+    return results
+
+
+def long_observation(session, name, attempt, seconds):
+    print(f"Watching temperatures, fan speeds and power for {seconds // 60} min. "
+          "Press Enter to finish early. No load is generated.", flush=True)
+    start = session.mark("monitor", name, attempt)
+    paths = live_paths()
+    points, last, last_time = [], None, 0
+    now = time.monotonic()
+    deadline = now + seconds
+    while True:
+        values = sample(paths)
+        stamp = time.monotonic()
+        point = metrics(values, last, stamp - last_time)
+        points.append({"ms": round((stamp - now) * 1000), "values": point})
+        last, last_time = values, stamp
+        remaining = deadline - stamp
+        if remaining <= 0:
+            break
+        if select.select([sys.stdin], [], [], min(5, remaining))[0]:
+            sys.stdin.readline()
+            break
+    end = session.mark("prompt")
+    ranges = {}
+    for point in points:
+        for key, value in point["values"].items():
+            stats = ranges.setdefault(key, {"min": value, "max": value})
+            stats.update(min=min(stats["min"], value), max=max(stats["max"], value))
+    return {"duration_ms": end[1] - start[1], "notifications": end[0] - start[0],
+            "samples": points, "ranges": ranges}
+
+
 def observe(session, action, name, attempt):
     resume = name == "resume"
     print("Recording a baseline. Wait for the instruction.", flush=True)
@@ -504,6 +713,10 @@ STEPS = [
      "Did the keyboard get dimmer?"),
     ("keyboard_up", "Keyboard brightness up", "Raise keyboard brightness by one step using the laptop keys.",
      "Did the keyboard get brighter?"),
+    ("keyboard_off", "Keyboard lighting off", "Use the normal keyboard shortcut to switch off the lighting.",
+     "Did the keyboard lighting switch off?"),
+    ("keyboard_on", "Keyboard lighting on", "Use the normal shortcut to restore the previous brightness.",
+     "Did the keyboard lighting return?"),
     ("bar", "Light bar", "Use the dedicated light bar switch if available.",
      "Did the light bar change?"),
     ("display", "Display brightness", "Change display brightness by one step using the laptop keys.",
@@ -521,6 +734,8 @@ RESTORE = {
     "profile": "Use the profile button to restore the original mode.",
     "keyboard_down": "Use the brightness keys to restore the original level.",
     "keyboard_up": "Use the brightness keys to restore the original level.",
+    "keyboard_off": "Restore the original keyboard lighting.",
+    "keyboard_on": "Restore the original keyboard lighting.",
     "bar": "Restore the original light bar state.",
     "display": "Restore the original display brightness.",
     "ac": "Reconnect the power adapter.",
@@ -537,6 +752,11 @@ def guided(data, session):
     pending = set()
     try:
         for name, title, action, question in STEPS:
+            extended = data.get("mode") == "extended"
+            if name == "resume" and not extended:
+                continue
+            if name == "profile":
+                print("Repeat for the complete profile cycle if possible. Stop when the initial profile returns.")
             if name == "reconnect" and "ac" not in pending:
                 continue
             if name == "resume":
@@ -568,6 +788,11 @@ def guided(data, session):
                 if result["status"] == "completed" and question:
                     answer = ask(question + " [y/n/unsure] ", ("y", "n", "unsure"), "unsure")
                     result["user_observation"] = answer
+                if extended and result["status"] == "completed" and name in ("idle", "profile"):
+                    duration = ask("Monitor this state for [2], [5] or [10] minutes, or [s]kip [s] ",
+                                   ("2", "5", "10", "s"), "s")
+                    if duration != "s":
+                        result["monitoring"] = long_observation(session, name, attempt, 60 * int(duration))
                 if name != "profile" or attempt == 3 or not yes("Record another profile button press?"):
                     break
             if name in ("profile", "bar", "display") and name in pending:
@@ -583,8 +808,42 @@ def guided(data, session):
                 print(" *", reminder)
 
 
+def assessment(data):
+    dmi = data["dmi"]
+    e20 = {"sys_vendor": "SchenkerTechnologiesGmbH", "product_name": "XMG NEO (CML/E20)",
+           "board_vendor": "NB02", "board_name": "GMxMPxW", "bios_version": "N.1.06",
+           "ec_firmware_release": "1.18"}
+    mismatch = [field for field in e20 if dmi.get(field) and dmi[field] != e20[field]]
+    missing = [field for field in e20 if not dmi.get(field)]
+    baseline = data["baseline"]
+    def available(pattern):
+        return any(re.search(pattern, k) and v is not None for k, v in baseline.items())
+    methods = sorted({m["name"] for t in data["acpi_tables"].values()
+                      for m in t.get("method_candidates", [])})
+    ite = data["devices"]["internal_usb_or_ite"]
+    result = {
+        "E20 board and firmware": "different" if mismatch else "incomplete" if missing else "match",
+        "E20 WMI interface": any(i["guid"].upper() == E20 for i in data["wmi"]),
+        "ITE 048d:6004 revision 0003": any([i.get(k) for k in ("idVendor", "idProduct", "bcdDevice")]
+                                            == ["048d", "6004", "0003"] for i in ite),
+        "Fan RPM readings": available(r"\.fan[0-9]+_input$"),
+        "CPU power limits": available(r"_power_limit_uw$"),
+        "GPU adapter": any((p.get("class") or "").startswith("0x03") for p in data["devices"]["pci_controllers"]),
+        "Keyboard brightness readings": available(r"^keyboard[0-9]+\.brightness$"),
+        "Battery charge thresholds": available(r"charge_control_.*_threshold$"),
+    }
+    profiles = [r for r in data["tests"] if r["test"] == "profile" and r["status"] == "completed"]
+    if profiles:
+        result["Profile tests with WMI notifications"] = sum(
+            any(k.startswith("wmi ") and (v["action"] or v["after"])
+                for k, v in r["acpi"]["by_notification"].items()) for r in profiles)
+        result["Profile tests completed"] = len(profiles)
+    return {"observations": result, "different_fields": mismatch, "missing_fields": missing,
+            "acpi_method_candidates": methods, "driver_compatibility": "not established"}
+
+
 def summary(data):
-    report = ["XMG hardware report", ""]
+    report = [f"XMG Hardware Diagnostic Tool {VERSION} | {data['mode'].title()}", ""]
     report.extend(f"{k}: {v or 'unavailable'}" for k, v in data["dmi"].items())
     report += [f"CPU: {data['cpu'] or 'unavailable'}",
                f"WMI interfaces: {len(data['wmi'])}", f"ACPI events: {data['event_monitor']}",
@@ -608,20 +867,64 @@ def summary(data):
             if "user_observation" in row:
                 question = next(step[3] for step in STEPS if step[0] == row["test"])
                 report.append(f"  {question} {row['user_observation']}")
+            if "monitoring" in row:
+                series = row["monitoring"]
+                report.append(f"  Monitoring: {len(series['samples'])} samples over {series['duration_ms'] / 1000:.1f} s")
+                for key, stats in sorted(series["ranges"].items()):
+                    report.append(f"    {key}: {stats['min']} to {stats['max']}")
             for key in row["changed"]:
                 report.append(f"  {key}: {row['before'].get(key)} -> {row['after'].get(key)}")
+    if "assessment" in data:
+        info = data["assessment"]
+        report += ["", "Hardware observations"]
+        for key, value in info["observations"].items():
+            if isinstance(value, bool):
+                value = "detected" if value else "not observed"
+            report.append(f"{key}: {value}")
+        for key in ("different_fields", "missing_fields", "acpi_method_candidates"):
+            if info[key]:
+                report.append(key.replace("_", " ").capitalize() + ": " + ", ".join(info[key]))
+        report.append("Matching fields do not establish driver compatibility. ACPI candidates are unverified.")
     report += ["", "See report.json for sensor data, relative times and notifications.",
                "Missing fields or null values mean unavailable. A notification alone cannot identify a mode.",
                "Readings can change for unrelated reasons. No driver compatibility is implied."]
     return "\n".join(report) + "\n"
 
 
+PRIVATE = re.compile(r"(?:[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|/home/|/Users/|"
+                     r"(?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2}|\b(?:[0-9]{1,3}\.){3}[0-9]{1,3}\b|"
+                     r"\b(?:serial|uuid|asset tag)\b|" + GUID + ")", re.I)
+
+
+def privacy_check(value, key=""):
+    """Fail closed before creating any files, even for unexpected firmware fields."""
+    if isinstance(value, dict):
+        for name, child in value.items():
+            privacy_check(name)
+            privacy_check(child, name)
+    elif isinstance(value, list):
+        for child in value:
+            privacy_check(child)
+    elif isinstance(value, str):
+        if key == "guid" and re.fullmatch(GUID, value):
+            return
+        if PRIVATE.search(value) or any(ord(c) < 32 for c in value):
+            raise ValueError("Unexpected identifying field in diagnostic data")
+
+
 def save(data, parent, acpi):
-    folder = Path(tempfile.mkdtemp(prefix="xmg-report-", dir=parent))
+    metadata = {"diagnostic_version": VERSION, "mode": data["mode"]}
+    data.update(metadata)
+    data["assessment"] = assessment(data)
+    acpi = {**acpi, **metadata}
+    privacy_check(data)
+    privacy_check(acpi)
     files = {"summary.txt": summary(data), "report.json": json.dumps(data, sort_keys=True, indent=2) + "\n",
              "acpi-events.json": json.dumps(acpi, sort_keys=True, indent=2) + "\n"}
+    folder = Path(tempfile.mkdtemp(prefix="xmg-report-", dir=parent))
     archive = folder / "xmg-report.zip"
     with zipfile.ZipFile(archive, "x", compression=zipfile.ZIP_DEFLATED) as z:
+        z.comment = f"XMG Hardware Diagnostic Tool {VERSION} | {data['mode']}".encode("ascii")
         for name, text in files.items():
             (folder / name).write_text(text, encoding="utf-8")
             # No local filenames, ownership or collection time in archive metadata.
@@ -629,25 +932,73 @@ def save(data, parent, acpi):
     return archive
 
 
+def mode_menu():
+    model = read(SYS / "class/dmi/id/product_name") or "Unknown model"
+    print(f"\n{model} | Linux {kernel()['version'] or ''}\n"
+          "\n[1] Basic       Hardware inventory only (about 30 seconds)"
+          "\n[2] Advanced    Inventory, ACPI and HID analysis, guided tests (5 to 10 min)"
+          "\n[3] Extended    Advanced plus monitoring and suspend/resume (15 to 30 min)"
+          "\n[0] Exit\n"
+          "\nAdvanced is recommended. Times depend on the tests you choose.")
+    choice = ask("Your choice [2] ", ("0", "1", "2", "3"), "2")
+    return None if choice == "0" else MODES[int(choice) - 1]
+
+
+def report_menu(data):
+    print("\nA report helps me assess compatibility. It does not guarantee support.")
+    while True:
+        print("\n[1] View report    [2] Open GitHub support request    [3] Exit")
+        option = ask("Your choice [3] ", ("1", "2", "3"), "3")
+        if option == "3":
+            return
+        if option == "1":
+            print(summary(data))
+            continue
+        if not yes("Open a public issue form? No files will be attached automatically."):
+            continue
+        print("Review all files first. Attach the ZIP manually only if you want to make it public.")
+        try:
+            subprocess.run(["xdg-open", ISSUE], check=True, timeout=15)
+        except (OSError, subprocess.SubprocessError):
+            print("Open this link manually:", ISSUE)
+        return
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--inventory-only", action="store_true", help="No prompts, sudo, guided tests or browser")
+    parser.add_argument("--version", action="version", version=f"XMG Hardware Diagnostic Tool {VERSION}")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--inventory-only", action="store_true", help="Basic without prompts, sudo or browser")
+    selection.add_argument("--mode", choices=MODES, help="Skip the mode selection menu")
     parser.add_argument("--output", type=Path, default=Path.cwd(), help="Existing local directory for the private report folder")
     args = parser.parse_args()
     if sys.platform != "linux" or os.geteuid() == 0:
         parser.error("Run as a regular Linux user without sudo.")
-    print("Collecting hardware data and ACPI notifications locally. No serials, system UUID, network addresses or typed keys.")
+    if not args.output.is_dir() or not os.access(args.output, os.W_OK | os.X_OK):
+        parser.error("Choose an existing writable output directory with --output.")
+    print(f"XMG Hardware Diagnostic Tool {VERSION} | Linux\n"
+          "Local report only. No serial numbers, system UUIDs, network addresses or typed keys.\n"
+          "No firmware writes or automatic setting changes. Skip any optional test.\n"
+          "Nothing is uploaded automatically. Review the report before sharing.")
+    mode = "basic" if args.inventory_only else args.mode or mode_menu()
+    if not mode:
+        return
+    print(f"\n{mode.title()} | Collecting hardware details and ACPI notifications...", flush=True)
     data = None
     session = EventSession()
     try:
-        data = inventory()
+        data = inventory(mode)
         session.mark("prompt")
         data["event_monitor"] = session.monitor.status
         print(summary(data).split("Guided observations")[0])
-        if not args.inventory_only:
-            if any(not row["sha256"] for row in data["acpi_tables"].values()) and yes(
-                    "Use sudo to calculate DSDT/SSDT hashes? Only checksums and sizes are saved."):
-                table_hashes(data["acpi_tables"])
+        if mode != "basic":
+            tables = data["acpi_tables"]
+            restricted = any(not row["sha256"] for row in tables.values())
+            privileged = restricted and yes(
+                "Allow sudo to read DSDT/SSDT tables for offline analysis? Raw tables stay in memory.")
+            inspect_tables(tables, privileged)
+            scanned = sum(row.get("status") == "scanned" for row in tables.values())
+            print(f"ACPI structural scan: {scanned} of {len(tables)} tables available.")
             if yes("Run the optional guided hardware tests?"):
                 guided(data, session)
     except KeyboardInterrupt:
@@ -661,16 +1012,14 @@ def main():
     data["acpi_session"] = {"recorded": len(acpi["events"]), "dropped": acpi["dropped"]}
     archive = save(data, args.output, acpi)
     print(f"Local report: {archive}\nReview summary.txt, report.json and acpi-events.json before sharing.")
-    if not args.inventory_only and yes("Open a public GitHub issue form to help me add support? No report is sent."):
-        print("Review the report first. Attach the ZIP manually only if you want to make it public.")
-        try:
-            subprocess.run(["xdg-open", ISSUE], check=True, timeout=15)
-        except (OSError, subprocess.SubprocessError):
-            print("Open this link manually:", ISSUE)
+    if not args.inventory_only:
+        report_menu(data)
 
 
 if __name__ == "__main__":
     try:
         main()
+    except ValueError:
+        sys.exit("A field failed validation. No report was shared.")
     except (OSError, KeyboardInterrupt) as exc:
         sys.exit(f"Diagnostics stopped ({type(exc).__name__}). Check output directory permissions.")
