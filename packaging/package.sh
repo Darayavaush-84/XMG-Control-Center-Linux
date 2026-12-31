@@ -71,7 +71,10 @@ if LC_ALL=C readelf -n osd-check | grep -E 'ISA needed:.*x86-64-v[234]'; then
     echo "Use a baseline Arch build host or XMG_CRT_DIR with the generic Scrt1.o." >&2
     exit 1
 fi
-mv ./*.pkg.tar.zst "$arch/"
+# Only verified packages without the build host inventory enter the bundle.
+for pkg in "$app_pkg" "./xmg-e20-dkms-$release-x86_64.pkg.tar.zst"; do
+    python3 -IB "$packaging/package_privacy.py" "$pkg" "$arch/${pkg##*/}"
+done
 (cd "$arch" && sha256sum ./*.pkg.tar.zst packaging/layout.py setup.sh install.sh diagnose.py >packages.sha256)
 archive "$arch.tar.gz" "$arch"
 sha256sum "$arch.tar.gz" "$name-source.tar.gz" PKGBUILD > SHA256SUMS
