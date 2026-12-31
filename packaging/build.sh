@@ -23,6 +23,10 @@ case ${1:-all} in
   *) exit 2 ;;
 esac
 if [[ ${1:-all} != build ]]; then
+    # Keep desktop preferences and the user's update timer out of package tests.
+    test_config=$(mktemp -d /tmp/xmg-test-config.XXXXXXXX)
+    trap 'rm -rf -- "$test_config"' EXIT
+    export XDG_CONFIG_HOME="$test_config"
     cargo test --release --locked -j "$jobs"
     for file in ui/*.js; do node --check "$file"; done
     for suite in tests/*.test.cjs; do node "$suite"; done
