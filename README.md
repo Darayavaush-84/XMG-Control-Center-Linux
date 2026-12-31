@@ -77,7 +77,7 @@ Setup selects the kernel headers, installs dependencies and checks the driver bu
 
 * **Local installer**. If you already have a trusted copy of `xmg-0.6.5.run`, run `bash xmg-0.6.5.run` from its folder. It includes both packages and the diagnostic tool.
 * **Extracted Arch bundle**. After [verifying the archive](INSTALL.md#verify-the-download), run `bash setup.sh --local` in the extracted folder.
-* **Other models**. To help me add support, run `python3 -IB diagnose.py` from the extracted folder. You can skip any guided test. Review the report before attaching it to a public issue. Nothing is uploaded automatically.
+* **Other models**. Run `python3 -IB diagnose.py` from the extracted folder to help me assess your laptop. **I can’t guarantee support for models I don’t own.** See the <a href="#faq">FAQ</a> before sharing a report.
 
 <details>
 <summary><strong>Manual installation on Arch Linux and CachyOS</strong></summary>
@@ -184,6 +184,17 @@ The window and tray follow your desktop language. You can change both immediatel
 <summary>Will it work on another XMG, TUXEDO, Eluktronics or Tongfang laptop?</summary>
 
 A shared chassis or keyboard alone does not establish compatibility. The [experimental driver](driver/README.md) checks the board, firmware, WMI interface and EC project. Keep those checks in place. The optional module is specific to the tested E20. You can run [guided diagnostics](INSTALL.md#hardware-diagnostics) without installing it.
+
+</details>
+
+<details>
+<summary>What does the diagnostic tool do? Does sharing a report guarantee support?</summary>
+
+The [diagnostic tool](INSTALL.md#hardware-diagnostics) saves a local ZIP with hardware details, firmware versions and sensor readings. Optional guided tests record changes and ACPI notifications that Linux exposes when you press the profile button, adjust keyboard lighting or resume from sleep.
+
+It doesn’t install drivers, change hardware settings, record keystrokes or upload anything automatically. Review the ZIP before attaching it to a public GitHub issue.
+
+**Sharing a report doesn’t guarantee support.** Whether I can add support depends on what the report reveals, how complex the changes are and how much time I have. For models I don’t own, I may need your help testing changes.
 
 </details>
 
