@@ -2,6 +2,8 @@
 function automaticState() {
   const snapshot = app.controls.automatic;
   const live = app.live?.automatic;
+  // The two requests can finish out of order after a hardware profile change.
+  if (live?.generation > snapshot.generation) return live;
   return live?.revision === snapshot.revision && !snapshot.saveError ? live : snapshot;
 }
 
@@ -32,6 +34,8 @@ function automaticStatus(a, detail = false) {
   if (a.persisted == null) return t('invalid_settings');
   if (a.status === 'unrestored') return t('auto_unrestored');
   if (a.restore) return t('auto_restore') + ' ' + escapeHTML(a.restore);
+  if (!a.enabled && !a.persisted && a.status === 'external')
+    return t('ui_off') + ' · ' + t('osd_manual_change');
   if (!a.enabled) return a.persisted ? t('auto_unsaved') : t('ui_off');
   if (app.errors.live || app.errors.controls) return t('auto_missing');
   if (app.live.ac == null) return t('auto_supply');

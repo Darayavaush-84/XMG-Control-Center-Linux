@@ -7,6 +7,7 @@
 #include <cstring>
 #include <cerrno>
 #include <fcntl.h>
+#include <functional>
 #include <sys/file.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -211,6 +212,9 @@ class Messages {
             !std::memcmp(sender.sun_path, address.constData(), size_t(address.size()) + 1);
     }
 public:
+    // Display-only messages are independent of write reservations and ACKs.
+    // A mode means the automatic worker yielded to that external selection.
+    std::function<void(Maybe)> switching;
     Messages() = default;
     Messages(const Messages &) = delete;
     Messages &operator=(const Messages &) = delete;
@@ -273,7 +277,17 @@ public:
             const auto n = recvfrom(fd, buffer, sizeof(buffer), MSG_DONTWAIT | MSG_TRUNC, address, &len);
             if (n < 0) break;
             if (n == 0 || n >= ssize_t(sizeof(buffer))) continue;
-            const auto frame = NoticeFrame::parse(QByteArray(buffer, n));
+            const QByteArray packet(buffer, n);
+            if (packet == "auto-on -") {
+                if (switching) switching({});
+                continue;
+            }
+            if (packet.startsWith("auto-off ")) {
+                const auto mode = parseMode(packet.mid(9));
+                if (mode && switching) switching(mode);
+                continue;
+            }
+            const auto frame = NoticeFrame::parse(packet);
             if (!frame || (!frame->id.isEmpty() && !validSender(sender, len, frame->id))) continue;
             const auto accepted = origin.accept(*frame, now, changed);
             if (!frame->id.isEmpty()) {

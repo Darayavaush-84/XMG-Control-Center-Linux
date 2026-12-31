@@ -183,20 +183,20 @@ For a pacman installation, open **Settings → General → Updates**. When a new
 
 For a manual upgrade, choose **Quit** in the tray first. Closing the window normally leaves the app running.
 
-For a pacman installation, verify the new bundle as above. Check which packages you have with `pacman -Q xmg-neo-e20-control-center` and `pacman -Q xmg-e20-dkms`. The second package is optional. From the extracted bundle, use the example matching your installation. These filenames apply to 0.6.5-3.
+For a pacman installation, verify the new bundle as above. Check which packages you have with `pacman -Q xmg-neo-e20-control-center` and `pacman -Q xmg-e20-dkms`. The second package is optional. From the extracted bundle, use the example matching your installation. These filenames apply to 0.6.5-4.
 
 **App only**, including installations that already have module 0.3.1 from package 0.6.1-1.
 
 ```sh
 sha256sum --strict -c packages.sha256 &&
-  sudo pacman -U ./xmg-neo-e20-control-center-0.6.5-3-x86_64.pkg.tar.zst
+  sudo pacman -U ./xmg-neo-e20-control-center-0.6.5-4-x86_64.pkg.tar.zst
 ```
 
 **App and existing driver**, in one transaction.
 
 ```sh
 sha256sum --strict -c packages.sha256 &&
-  sudo pacman -U ./xmg-neo-e20-control-center-0.6.5-3-x86_64.pkg.tar.zst ./xmg-e20-dkms-0.6.5-3-x86_64.pkg.tar.zst
+  sudo pacman -U ./xmg-neo-e20-control-center-0.6.5-4-x86_64.pkg.tar.zst ./xmg-e20-dkms-0.6.5-4-x86_64.pkg.tar.zst
 ```
 
 Sign out and back in to restart the KDE indicator. If you updated the driver, check DKMS and reboot. The AUR package named `xmg-control-center` targets a different laptop. Check the origin of any existing installation before migrating.
@@ -249,4 +249,4 @@ Uninstallation keeps your profiles, lighting choices, update preferences and Lin
 
 ## Development
 
-From the source archive, `./install.sh --build` builds and runs tests without installing. On Arch, `packaging/package.sh` builds the single-file installer and its checksum, both archives, PKGBUILD and SHA256SUMS in `dist/0.6.5-3/`. Use a baseline Arch x86-64 build environment. On an optimized host, `XMG_CRT_DIR` can point to a directory containing the generic Arch glibc Scrt1.o. The packaging script checks the KDE indicator's ISA requirement.
+From the source archive, `./install.sh --build` builds and runs tests without installing. On Arch, `packaging/package.sh` builds the single-file installer and its checksum, both archives, PKGBUILD and SHA256SUMS in `dist/0.6.5-4/`. Use a baseline Arch x86-64 build environment. On an optimized host, `XMG_CRT_DIR` can point to a directory containing the generic Arch glibc Scrt1.o. The packaging script checks the KDE indicator's ISA requirement.

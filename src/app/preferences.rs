@@ -80,6 +80,8 @@ pub(super) struct Preferences {
     pub revision: String,
     disk_revision: String,
     failed_commits: u64,
+    // Order independently delivered telemetry and controls within this process.
+    pub generation: u64,
     pub persisted: Option<bool>,
     pub save_error: bool,
 }
@@ -98,6 +100,7 @@ impl Preferences {
             revision: config::revision(raw.flatten()),
             disk_revision: config::revision(raw.flatten()),
             failed_commits: 0,
+            generation: 0,
             persisted: data.map(|s| s.enabled),
             save_error: false,
         }
@@ -141,6 +144,7 @@ impl Preferences {
         }
         next.serial = next.serial.wrapping_add(1);
         let bytes = next.encode()?;
+        self.generation = self.generation.saturating_add(1);
         match write(&self.disk_revision, &bytes) {
             Ok(revision) => {
                 self.disk_revision = revision.clone();

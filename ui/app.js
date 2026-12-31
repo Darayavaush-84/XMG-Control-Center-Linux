@@ -173,17 +173,17 @@ function doAction(name) {
         'ruleRevision',
       ]);
     case 'resetRules':
-      d.ruleRevision = c.automatic.revision;
-      d.rules = copy(c.automatic.defaults);
+      d.ruleRevision = automaticState().revision;
+      d.rules = copy(automaticState().defaults);
       break;
     case 'reloadRules':
       delete d.ruleRevision;
       delete d.rules;
       break;
     case 'retryRestore':
-      return send({ kind: 'retryRestore', revision: c.automatic.revision });
+      return send({ kind: 'retryRestore', revision: automaticState().revision });
     case 'retrySave':
-      return send({ kind: 'toggleAutomatic', enabled: false, revision: c.automatic.revision });
+      return send({ kind: 'toggleAutomatic', enabled: false, revision: automaticState().revision });
     case 'capturePreset':
       d.preset = { ...currentPreset(), name: d.preset.name };
       break;
@@ -298,10 +298,10 @@ function fieldInput(input) {
     case 'updateAuto':
       return manageUpdate(v ? 'enable' : 'disable');
     case 'autoSwitch':
-      return send({ kind: 'toggleAutomatic', revision: c.automatic.revision, enabled: v });
+      return send({ kind: 'toggleAutomatic', revision: automaticState().revision, enabled: v });
     case 'rules':
-      d.ruleRevision ??= c.automatic.revision;
-      d.rules ??= copy(c.automatic.rules);
+      d.ruleRevision ??= automaticState().revision;
+      d.rules ??= copy(automaticState().rules);
       d.rules[sub] = Number(v);
       break;
     case 'presetId':

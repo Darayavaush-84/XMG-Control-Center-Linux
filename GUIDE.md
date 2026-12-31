@@ -80,7 +80,11 @@ The first sample sets a baseline. The observation interval is about two seconds 
 
 </details>
 
-A manual XMG or Linux selection and an observed external XMG change take priority. From 0.3.0 the module checks the starting mode just before issuing a command. The physical button can still intervene between the final read and the write.
+A manual XMG or Linux selection takes priority. If the running workload monitor detects an external XMG change, the window and tray turn off automatic switching. The KDE overlay shows the new mode and explains why automatic switching stopped. Further button presses show only the selected mode. Another program can cause the same external change.
+
+To resume, enable **Adjust the XMG profile to the workload** in Performance or the tray. The overlay confirms your choice and the monitor starts with fresh samples using your saved thresholds and delays. The current mode stays in effect until a rule calls for a change.
+
+From 0.3.0 the module checks the starting mode just before issuing a command. The physical button can still intervene between the final read and the write.
 
 When you disable switching or choose **Quit**, the app tries to restore the initial mode only while it still controls the current selection and all prerequisites hold. If it loses track of the mode, it leaves the current choice alone. A preference save failure and an unconfirmed restore are reported separately.
 

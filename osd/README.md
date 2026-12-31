@@ -1,6 +1,6 @@
 # KDE profile indicator 0.6.5
 
-Press the laptop's profile button and Plasma Wayland shows the mode confirmed by the controller for two seconds. The overlay appears on the active screen, leaves mouse and keyboard input alone and reserves no desktop space. Changes confirmed by Control Center normally stay silent. The tray follows external changes without opening the window.
+Press the laptop's profile button and Plasma Wayland shows the mode confirmed by the controller for two seconds. If the change turns off automatic profile switching, the overlay also explains the change for four seconds. Turning switching back on in Performance or the tray shows a four-second confirmation. The overlay appears at the top left of the active screen, leaves mouse and keyboard input alone and reserves no desktop space. Automatic workload changes stay silent. The tray follows external changes without opening the window.
 
 ## Start and preview
 
@@ -11,6 +11,8 @@ To check the version and preview the overlay without switching the laptop's prof
 ```sh
 xmg-profile-osd --version
 xmg-profile-osd --preview Enthusiast
+xmg-profile-osd --preview manual-Overboost
+xmg-profile-osd --preview auto-on
 ```
 
 After upgrading, sign out of Plasma and back in to restart the indicator and the app. In particular, an indicator left running from 0.3.0 cannot acknowledge the newer protocol. The app cancels a request if an active indicator fails to acknowledge it. When the indicator is absent, explicit selections in the app remain available. Button synchronization and automatic Linux power rules require the indicator.
@@ -23,6 +25,7 @@ The E20 firmware switches profiles independently of the app. The tested laptop p
 2. Two consistent readings confirm the mode. Startup, power source changes and long pauses establish a new baseline without generating an alert. When the limits agree, periodic driver checks run every 15 seconds.
 3. For each selection, Control Center sends a request ID, a start message and the outcome over a private session socket. The indicator acknowledges both stages. The socket cannot issue controller commands. Losing the final acknowledgement does not cause a second hardware command.
 4. A confirmed XMG change or a change to the Linux `ActiveProfile` property prompts the tray to refresh. This notification does not relaunch the app after **Quit**.
+5. Control Center sends a separate display message when the workload monitor yields to a manual change or the user turns switching back on. The message cannot change settings or reserve a profile. If the two observers report the same transition in different orders, the longer explanation takes priority.
 
 A change made by another program can look like a button press. Several rapid presses may produce only the last stable mode. The indicator skips alerts for unknown machines or drivers.
 

@@ -40,7 +40,7 @@ function create() {
     vm.runInContext(read('ui/' + file + '.js'), cx, { filename: file + '.js' });
   }
   const api = vm.runInContext(
-    '({app,t,validRules,ruleBounds,automaticRules,automaticStatus,profileEditor,currentPreset,selectPreset,reconcilePreset,throttleTime,gpuDiagnostics,profileSummary})',
+    '({app,t,validRules,ruleBounds,automaticRules,automaticStatus,automaticState,profileEditor,currentPreset,selectPreset,reconcilePreset,throttleTime,gpuDiagnostics,profileSummary})',
     cx,
   );
   const automatic = {
@@ -68,6 +68,22 @@ function create() {
   api.app.live = { ac: true, controller: { mode: 'Balanced', status: 'ready' } };
   return api;
 }
+
+test('a later manual switch or reactivation wins over an older UI response', () => {
+  const {app, automaticState, automaticStatus, t} = create();
+  const on = { ...app.controls.automatic, enabled: true, persisted: true, generation: 1 };
+  const off = { ...app.controls.automatic, generation: 2, revision: 'off', status: 'external' };
+  const resumed = { ...on, generation: 3, revision: 'on', status: 'wait' };
+  for (const [earlier, later] of [[on, off], [off, resumed]]) {
+    for (const [controls, live] of [[earlier, later], [later, earlier]]) {
+      app.controls.automatic = controls;
+      app.live.automatic = live;
+      assert.equal(automaticState(), later);
+    }
+  }
+  assert.ok(automaticStatus(off).includes(t('osd_manual_change')));
+  assert.equal(automaticStatus({...off, persisted: true, saveError: true}), t('auto_unsaved'));
+});
 
 test('reconciliation after a successful save requires the same stable ID and payload', () => {
   for (const [id, level, fresh, success] of [

@@ -220,3 +220,80 @@ fn post_write_key_during_limit_settling_prevents_later_restoration() {
         Some(Balanced)
     );
 }
+
+#[test]
+fn external_selection_yields_once_and_can_resume_from_overboost() {
+    // Exercise the real preference file and datagrams in a child with private
+    // directories. Never change the test runner's environment or the laptop.
+    use std::{
+        fs,
+        os::unix::{fs::DirBuilderExt, net::UnixDatagram},
+        process::Command,
+    };
+    const CHILD: &str = "XMG_SWITCH_TEST_DIR";
+    let Some(dir) = std::env::var_os(CHILD) else {
+        let path = std::env::temp_dir().join(format!("xmg-switch-{}", std::process::id()));
+        fs::DirBuilder::new().mode(0o700).create(&path).unwrap();
+        let outcome = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "app::automatic::tests::external_selection_yields_once_and_can_resume_from_overboost"])
+            .env(CHILD, &path)
+            .env("XDG_CONFIG_HOME", &path)
+            .env("XDG_RUNTIME_DIR", &path)
+            .status();
+        fs::remove_dir_all(path).unwrap();
+        assert!(outcome.unwrap().success());
+        return;
+    };
+    let dir = std::path::PathBuf::from(dir);
+    assert_eq!(crate::session::runtime().unwrap(), dir);
+    assert_eq!(
+        crate::config::directory().unwrap(),
+        dir.join("xmg-control-center")
+    );
+    let socket = UnixDatagram::bind(dir.join("xmg-profile-osd.sock")).unwrap();
+    socket.set_nonblocking(true).unwrap();
+    let notice = || {
+        let mut bytes = [0; 64];
+        socket.recv(&mut bytes).ok().map(|n| bytes[..n].to_vec())
+    };
+    let mut d = Data::default();
+    d.prefs.change(Some(true), None).unwrap();
+    d.session
+        .finish(Balanced, Enthusiast, Some(Enthusiast), 1000, true);
+    assert!(notice().is_none());
+    let old = d.prefs.revision.clone();
+    let rules = d.prefs.settings.rules;
+    assert_eq!(
+        d.session.observe(Overboost, 3000, busy(), rules),
+        Err("manual")
+    );
+    d.external_change(Overboost);
+    assert_eq!(notice().unwrap(), b"auto-off overboost");
+    assert!(!d.prefs.settings.enabled);
+    assert_eq!(Preferences::default().persisted, Some(false));
+    assert!(d.prefs.check(&old).is_err());
+    assert!(d.session.target().is_none());
+    d.external_change(Balanced);
+    assert!(notice().is_none());
+    d.enable().unwrap();
+    assert_eq!(notice().unwrap(), b"auto-on -");
+    assert_eq!(Preferences::default().persisted, Some(true));
+    assert_eq!(d.prefs.settings.rules, rules);
+    assert!(d.session.target().is_none());
+    let light = Load {
+        cpu: Some(3),
+        ..Load::default()
+    };
+    for second in (0..60).step_by(2) {
+        assert_eq!(
+            d.session
+                .observe(Overboost, 10000 + second * 1000, light, rules),
+            Ok(None)
+        );
+    }
+    assert_eq!(
+        d.session.observe(Overboost, 70000, light, rules),
+        Ok(Some(Balanced))
+    );
+    assert!(notice().is_none());
+}

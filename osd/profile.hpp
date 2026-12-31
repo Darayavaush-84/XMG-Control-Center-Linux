@@ -9,6 +9,18 @@ namespace Xmg {
 enum class Mode { Balanced, Enthusiast, Overboost };
 using Maybe = std::optional<Mode>;
 
+struct Card {
+    Maybe mode;
+    bool switching = false;
+
+    // The automatic worker and the indicator sample independently. A later
+    // confirmation of the same key press must not erase the explanation.
+    bool replaces(const Card &visible) const
+    {
+        return switching || !visible.switching || mode != visible.mode;
+    }
+};
+
 inline QString label(Mode mode)
 {
     switch (mode) {

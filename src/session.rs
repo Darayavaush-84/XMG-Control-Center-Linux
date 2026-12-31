@@ -1,5 +1,5 @@
 //! Local coordination of login, profile changes and the KDE notifier.
-//! A datagram only reserves / completes a transition. It can never set a profile.
+//! A datagram can coordinate a transition or display a notice, never set a profile.
 use std::{
     fs::{self, File},
     io,
@@ -21,6 +21,28 @@ pub(crate) fn runtime() -> io::Result<PathBuf> {
         return Err(io::ErrorKind::PermissionDenied.into());
     }
     Ok(dir)
+}
+
+// Display only. Unlike a hardware write this never reserves a transition or
+// waits for an acknowledgement. Missing or older indicators are harmless.
+pub(crate) fn switching_notice(manual: Option<&str>) {
+    let Ok(dir) = runtime() else { return };
+    let text = match manual {
+        Some(mode) => format!("auto-off {}", mode.to_ascii_lowercase()),
+        None => "auto-on -".to_owned(),
+    };
+    let peer = dir.join("xmg-profile-osd.sock");
+    if !peer
+        .symlink_metadata()
+        .is_ok_and(|m| m.file_type().is_socket())
+    {
+        return;
+    }
+    if let Ok(socket) = UnixDatagram::unbound() {
+        if socket.set_nonblocking(true).is_ok() {
+            let _ = socket.send_to(text.as_bytes(), peer);
+        }
+    }
 }
 
 fn private_file(dir: &Path, name: &str) -> io::Result<File> {

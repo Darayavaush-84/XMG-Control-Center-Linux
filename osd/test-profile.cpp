@@ -30,9 +30,17 @@ int main(int argc, char **argv)
     CHECK(matchLocale("no_NO") == "nb");
     CHECK(matchLocale("nn_NO") == "nb");
     CHECK(matchLocale("zz_ZZ") == "en");
+    CHECK(!catalogs().isEmpty());
     for (auto catalog : catalogs())
-        for (auto key : {"osd_usage", "osd_wayland", "osd_fail", "osd_none", "osd_busy", "ui_xmg_profile"})
+        for (auto key : {"osd_usage", "osd_wayland", "osd_fail", "osd_none", "osd_busy", "ui_xmg_profile",
+                         "osd_manual_change", "osd_auto_off", "osd_auto_on", "osd_auto_detail"})
             CHECK(!catalog.value("messages").toObject().value(key).toString().isEmpty());
+    const Card normal{Mode::Overboost}, manual{Mode::Overboost, true}, resumed{{}, true};
+    CHECK(manual.replaces(normal));
+    CHECK(!normal.replaces(manual));
+    CHECK(Card{Mode::Balanced}.replaces(manual));
+    CHECK(resumed.replaces(manual));
+    CHECK(normal.replaces(resumed));
     using M=Mode;
     CHECK(parseStatus("balanced curve rw") == M::Balanced);
     {
@@ -191,6 +199,14 @@ int main(int argc, char **argv)
                          reinterpret_cast<sockaddr *>(&endpoint),sizeof(endpoint))==data.size());
         };
         Origin source;
+        int notices = 0;
+        listener.switching = [&](Maybe) { ++notices; };
+        message("auto-on overboost");
+        message("auto-off -");
+        message("auto-off balanced extra");
+        message("auto-off wrong");
+        listener.receive(source, 0);
+        CHECK(notices == 0);
         message("v2 aabbccddaabbccdd paired overboost");
         message(QByteArray(256, 'x'));
         listener.receive(source,1);

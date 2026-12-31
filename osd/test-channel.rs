@@ -42,6 +42,8 @@ fn main() {
     assert!(result.success());
     drop(login);
     let _auto = session::reserve(false).unwrap();
+    session::switching_notice(Some("Overboost"));
+    session::switching_notice(None);
     let mut sends = 0;
     for (choice, expected) in [
         (

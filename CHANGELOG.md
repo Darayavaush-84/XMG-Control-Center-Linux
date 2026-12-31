@@ -10,6 +10,7 @@
 
 Changes since 0.6.3
 
+* The KDE overlay now shows when a manual profile change disables automatic switching. The window and tray stay in sync. Turn automatic switching back on in either place to resume with your saved rules. Both notices are available in all eight languages.
 * Install or update the app and experimental E20 driver with one command on Arch Linux and CachyOS. Setup selects kernel headers, verifies the signed release and checks DKMS.
 * Install from a local bundle or a single `.run` file without downloading the release again.
 * On pacman installations, choose **Install update** to verify and install newer releases with administrator approval. Only installed XMG packages are updated. Temporary files are removed afterwards.

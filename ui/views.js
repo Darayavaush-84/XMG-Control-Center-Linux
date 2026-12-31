@@ -61,7 +61,7 @@ function performanceView() {
   const profiles = modes
     .map(
       (mode, i) => `<button class="profileCard" aria-pressed="${mode === hw.mode}" data-do="profile:${mode}"
-    ${disabled(blocked() || (!hw.profiles.includes(mode) && !(mode === hw.mode && hw.status === 'ready' && c.automatic.enabled)))}>
+    ${disabled(blocked() || (!hw.profiles.includes(mode) && !(mode === hw.mode && hw.status === 'ready' && automaticState().enabled)))}>
     <span class="inline">${icon(modeIcons[i], 23)}<strong>${mode}</strong>${mode === hw.mode ? icon('check', 18) : ''}</span>
     <span class="description">${descriptions[i]}</span><span>PL1 / PL2 <b>${['35 / 60', '55 / 80', '120 / 120'][i]} W</b></span></button>`,
     )

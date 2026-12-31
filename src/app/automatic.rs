@@ -253,6 +253,28 @@ struct Data {
     owner: bool,
 }
 
+impl Data {
+    fn external_change(&mut self, mode: Mode) {
+        if !self.prefs.settings.enabled {
+            return;
+        }
+        // Even a failed save turns off the live policy. The UI offers a retry.
+        let _ = self.prefs.change(Some(false), None);
+        self.session.status = "external";
+        crate::session::switching_notice(Some(mode.label()));
+    }
+
+    fn enable(&mut self) -> Result<()> {
+        self.prefs.change(Some(true), None)?;
+        self.session = Session {
+            status: "wait",
+            ..Session::default()
+        };
+        crate::session::switching_notice(None);
+        Ok(())
+    }
+}
+
 #[derive(Default)]
 pub(super) struct Automatic {
     state: Mutex<Data>,
@@ -274,7 +296,7 @@ impl Automatic {
         let age = s.at.zip(now_ms()).and_then(|(a, b)| b.checked_sub(a));
         let fresh = age.is_some_and(|n| n <= MAX_INTERVAL);
         json!({"owner":data.owner,"enabled":p.settings.enabled,"rules":p.settings.rules,"defaults":Rules::default(),
-            "revision":p.revision,"persisted":p.persisted,"saveError":p.save_error,
+            "revision":p.revision,"generation":p.generation,"persisted":p.persisted,"saveError":p.save_error,
             "status":s.status,"restore":s.restore_pending.then_some(s.original).flatten(),
             "lastChange":s.last_change,"ageMs":age,"decision":if fresh && s.status=="running" {s.decision}else{None}})
     }
@@ -291,15 +313,25 @@ impl Automatic {
         if on && d.prefs.settings.enabled {
             return Ok(());
         }
-        let was_enabled = d.prefs.settings.enabled;
-        let save = d.prefs.change(Some(on), None);
-        self.wake.notify_one();
         if on {
-            save?;
-            d.session.pause("wait");
-            d.session.retry = 0;
-            Ok(())
-        } else if was_enabled {
+            d.enable()?;
+            // Catch a button press before the first workload sample. This
+            // baseline grants no ownership and contributes no load history.
+            if !startup::restoring() {
+                if let Some(now) = now_ms() {
+                    if let Ok((mode, _)) = hardware(now) {
+                        d.session.last = Some(mode);
+                        d.session.at = Some(now);
+                    }
+                }
+            }
+            self.wake.notify_one();
+            return Ok(());
+        }
+        let was_enabled = d.prefs.settings.enabled;
+        let save = d.prefs.change(Some(false), None);
+        self.wake.notify_one();
+        if was_enabled {
             let restore = d.session.try_restore();
             save.and(restore)
         } else {
@@ -398,6 +430,9 @@ impl Automatic {
                 meter.reset();
                 return false;
             }
+            if d.session.at.is_none() || d.session.status == "wait" {
+                meter.reset();
+            }
         }
         let (current, blocked) = match hardware(now) {
             Ok(state) if !startup::restoring() => state,
@@ -417,7 +452,7 @@ impl Automatic {
             if let Some(reason) = hold {
                 meter.reset();
                 if d.session.hold(current, now, reason).is_err() {
-                    let _ = d.prefs.change(Some(false), None);
+                    d.external_change(current);
                     return true;
                 }
                 return false;
@@ -436,7 +471,7 @@ impl Automatic {
                 Ok(None) => return false,
                 Err(_) => {
                     // A change seen during continuous observation takes precedence.
-                    let _ = d.prefs.change(Some(false), None);
+                    d.external_change(current);
                     return true;
                 }
             }
@@ -470,8 +505,8 @@ impl Automatic {
         let mut d = self.state.lock().unwrap();
         d.session
             .finish(current, target, actual, after, result.is_ok());
-        if d.session.status == "manual" {
-            let _ = d.prefs.change(Some(false), None);
+        if let Some(mode) = actual.filter(|_| d.session.status == "manual") {
+            d.external_change(mode);
         }
         if result.is_ok() && actual == Some(target) {
             active.switched(current, target);

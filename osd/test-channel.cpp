@@ -17,6 +17,8 @@ int main(int argc, char **argv)
     if (argc != 2 || !tmp.isValid() || !listener.openAt(tmp.path())) return 1;
     Origin origin;
     QList<QByteArray> events, ids;
+    QList<Maybe> notices;
+    listener.switching = [&](Maybe mode) { notices.push_back(mode); };
     QProcess client;
     auto env = QProcessEnvironment::systemEnvironment();
     env.insert("XDG_RUNTIME_DIR", tmp.path());
@@ -38,6 +40,7 @@ int main(int argc, char **argv)
     const QList<QByteArray> expected = {"begin enthusiast", "ok enthusiast",
         "paired overboost", "cancel overboost", "linux -", "ok -"};
     if (events != expected || origin.busy(bootMs())) return 5;
+    if (notices != QList<Maybe>{Mode::Overboost, Maybe{}}) return 8;
     for (int i = 0; i < 6; i += 2)
         if (ids[i].size() != 16 || ids[i] != ids[i+1] || ids.count(ids[i]) != 2) return 6;
     if (!QDir(tmp.path()).entryList({".xmgr-*"}, QDir::Hidden | QDir::System).isEmpty()) return 7;

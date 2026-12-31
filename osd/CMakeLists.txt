@@ -9,7 +9,9 @@ find_package(LayerShellQt 6.6 REQUIRED)
 
 file(GLOB catalogs CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/../locales/*.json")
 function(add_catalogs target)
-    qt_add_resources(${target} languages PREFIX "/locales"
+    # Separate outputs so a parallel rcc invocation cannot truncate another
+    # target's generated source while the compiler is reading it.
+    qt_add_resources(${target} "${target}_languages" PREFIX "/locales"
         BASE "${CMAKE_CURRENT_SOURCE_DIR}/../locales" FILES ${catalogs})
 endfunction()
 
@@ -52,5 +54,8 @@ if(BUILD_TESTING)
     set_tests_properties(profile-channel profile-private-bus PROPERTIES TIMEOUT 20)
     add_test(NAME profile-transitions COMMAND test-profile)
     add_test(NAME profile-version COMMAND xmg-profile-osd --version)
+    list(LENGTH catalogs catalog_count)
+    add_test(NAME profile-catalogs COMMAND xmg-profile-osd --check-catalogs)
+    set_tests_properties(profile-catalogs PROPERTIES PASS_REGULAR_EXPRESSION "^${catalog_count} catalogs")
     set_tests_properties(profile-version PROPERTIES PASS_REGULAR_EXPRESSION "xmg-profile-osd ${PROJECT_VERSION}")
 endif()
