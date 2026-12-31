@@ -20,11 +20,11 @@ done
 base=xmg-neo-e20-control-center
 name=$base-$ver
 release=$ver-$(awk -F= '/^pkgrel=/{print $2; exit}' packaging/PKGBUILD.in)
-out="$PWD/dist/$release"
+out="${XMG_DIST_DIR:-$PWD/dist}/$release"
 work=$(mktemp -d /tmp/xmg-build.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 arch=$name-arch-x86_64
-mkdir -p "$out" "$work/$arch/packaging"
+mkdir -p "$work/$arch/packaging"
 archive() {
     local output=$1
     shift
@@ -33,12 +33,19 @@ archive() {
 sources=$(python3 -IB packaging/layout.py module-files)
 mapfile -t driver_sources <<< "$sources"
 archive "$work/$name-source.tar.gz" --transform "s,^,$name/," \
-    LICENSE LICENSES/*.txt THIRD_PARTY.txt GUIDE.md CONTRIBUTING.md docs/images/*.png .github/workflows/release.yml .github/workflows/diagnostics.yml \
+    LICENSE LICENSES/*.txt THIRD_PARTY.txt GUIDE.md CONTRIBUTING.md docs/images/*.png .github/workflows/release.yml .github/workflows/diagnostics.yml .github/workflows/installers.yml \
     locales/*.json locales/README.md ui/flags/*.svg Cargo.toml Cargo.lock build.rs tauri.conf.json README.md CHANGELOG.md INSTALL.md NOTICE .gitignore install.sh setup.sh diagnose.py \
     xmg*.desktop xmg-control-center.svg 70-*.rules assets/icon.png ui/index.html ui/neo-15-e20.png ui/*.{css,js} ui/fonts/*.{ttf,txt} tests/*.{js,cjs,json} benchmarks/*.{md,py,cpp} \
     src/*.{rs,py} src/{app,i18n}/*.rs driver/*.{md,py,policy,c} \
     "${driver_sources[@]}" driver/observe/{Kbuild,xmg_e20_observe.c} \
     osd/*.{md,cpp,hpp,desktop,rs} osd/CMakeLists.txt packaging/*.{sh,py,conf,in,service}
+if (( $# == 0 )); then
+    bash "$packaging/arch-build.sh" "$work/$name-source.tar.gz" "$release" "$out"
+    exit 0
+fi
+[[ $# == 1 && $1 == --container && -f /.dockerenv && $EUID != 0 && ${CARGO_NET_OFFLINE:-} == true ]] ||
+    { echo 'Use packaging/package.sh without arguments.' >&2; exit 1; }
+mkdir -p "$out"
 hash=$(sha256sum "$work/$name-source.tar.gz" | cut -d' ' -f1)
 sed "s/@VERSION@/$ver/g;s/@SHA256@/$hash/g" packaging/PKGBUILD.in > "$work/PKGBUILD"
 cp LICENSE THIRD_PARTY.txt GUIDE.md NOTICE INSTALL.md README.md CHANGELOG.md setup.sh diagnose.py "$work/$arch/"

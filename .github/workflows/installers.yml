@@ -1,0 +1,106 @@
+name: Build and sign installers
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-installers
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'Darayavaush-84/XMG-Control-Center-Linux' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.inputs.outputs.version }}
+      source: ${{ steps.inputs.outputs.source }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: inputs
+        name: Bind the packaging revision to the tagged application
+        run: |
+          set -euo pipefail
+          version=$(awk -F '"' '/^version = /{print $2; exit}' Cargo.toml)
+          [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag=$(git rev-parse --verify "refs/tags/v$version^{commit}")
+          git merge-base --is-ancestor "$tag" "$GITHUB_SHA"
+          # A packaging refresh must not change the app, driver, updater or setup.
+          git diff --exit-code "$tag" "$GITHUB_SHA" -- . \
+            ':(exclude)README.md' ':(exclude)INSTALL.md' ':(exclude)GUIDE.md' \
+            ':(exclude)CONTRIBUTING.md' ':(exclude).github/workflows/installers.yml' \
+            ':(exclude)packaging/arch-build.sh' ':(exclude)packaging/package.sh' \
+            ':(exclude)packaging/verify_distribution.py' ':(exclude)packaging/package_privacy.py' ':(exclude)packaging/test_*.py'
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "source=$tag" >> "$GITHUB_OUTPUT"
+          echo "SOURCE_DATE_EPOCH=$(git show -s --format=%ct "$tag")" >> "$GITHUB_ENV"
+      - name: Compile, test and package in a disposable Arch environment
+        env:
+          XMG_JOBS: "4"
+        run: bash packaging/package.sh
+      - name: Compare release inputs and describe the build
+        env:
+          VERSION: ${{ steps.inputs.outputs.version }}
+          TAG_COMMIT: ${{ steps.inputs.outputs.source }}
+        run: |
+          set -euo pipefail
+          python3 -IB packaging/verify_distribution.py "$VERSION" "$TAG_COMMIT"
+      - id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: isolated-build
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
+
+  sign:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: release
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: 'v3.1.7'
+      - name: Verify the handoff and sign the complete installers
+        working-directory: release
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          TAG_COMMIT: ${{ needs.build.outputs.source }}
+        run: |
+          set -euo pipefail
+          [[ $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ $TAG_COMMIT =~ ^[0-9a-f]{40}$ ]]
+          jq -e --arg rev "$GITHUB_SHA" --arg source "$TAG_COMMIT" --arg ver "$VERSION" \
+            '.packaging_commit == $rev and .tag_commit == $source and .version == $ver' BUILD-PROVENANCE.json
+          for file in setup.sh "xmg-$VERSION.run" BUILD-PROVENANCE.json; do
+            [[ -f $file && ! -L $file ]]
+            if [[ $file != BUILD-PROVENANCE.json ]]; then
+              expected=$(jq -er --arg name "$file" '.sha256[$name]' BUILD-PROVENANCE.json)
+              [[ $(sha256sum < "$file") == "$expected  -" ]]
+            fi
+            cosign sign-blob --yes --bundle "$file.sigstore.json" "$file"
+            cosign verify-blob --bundle "$file.sigstore.json" \
+              --certificate-identity "https://github.com/$GITHUB_REPOSITORY/.github/workflows/installers.yml@$GITHUB_REF" \
+              --certificate-oidc-issuer https://token.actions.githubusercontent.com "$file"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: signed-installers
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
