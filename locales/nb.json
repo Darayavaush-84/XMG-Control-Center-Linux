@@ -464,6 +464,8 @@
     "ui_startup_wait": "Start / venting",
     "ui_raw_gpu_reading": "GPU-råverdi",
     "ui_uptime": "Oppetid",
+    "ui_ite_rejected_read": "Siste avviste ITE-avlesning",
+    "ui_ite_rejected_ack": "Siste avviste skrivebekreftelse fra ITE",
     "ui_wmi_title": "WMI siden driveren ble lastet",
     "ui_wmi_io": "WMI-lesinger / skrivinger",
     "ui_wmi_errors": "WMI-feil",

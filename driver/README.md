@@ -49,7 +49,7 @@ xmg-control-center --diagnose
 
 A successful build does not guarantee that Secure Boot will allow the module to load. The version on disk can differ from the one in `/sys/module/xmg_e20/version`. Updating the helpers leaves the running module's checks in place until the next load.
 
-Control Center 0.6.3 and its helpers support modules 0.2.0, 0.2.1, 0.3.0 and 0.3.1. Fan curve release diagnostics first appeared in 0.2.1 and WMI statistics in 0.3.1.
+Control Center 0.6.5 and its helpers support modules 0.2.0, 0.2.1, 0.3.0 and 0.3.1. Fan curve release diagnostics first appeared in 0.2.1 and WMI statistics in 0.3.1.
 
 ### WMI statistics
 

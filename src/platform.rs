@@ -141,6 +141,7 @@ fn lighting(args: &[&str]) -> Option<Value> {
         .output()
         .ok()?;
     if !output.status.success() {
+        crate::diagnostics::record_ite_error(&output.stderr);
         return None;
     }
     let v: Value = serde_json::from_slice(&output.stdout).ok()?;
@@ -154,12 +155,38 @@ fn lighting(args: &[&str]) -> Option<Value> {
     assert_eq!(args, ["read"]);
     None
 }
-// The HID helper rechecks for zero under its device lock.
-pub(crate) fn restore_dark(level: u8, ac: bool) -> bool {
+fn resume_args(last: &crate::keyboard::Keyboard, ac: bool) -> Vec<String> {
+    use crate::keyboard::Keyboard;
     let operation = if ac { "resume" } else { "resume-battery" };
-    (1..=50).contains(&level)
-        && lighting(&[operation, &level.to_string()])
-            .is_some_and(|v| v["power"] == true && v["level"] == level)
+    let mut args = vec![operation.to_owned(), last.level().to_string()];
+    match *last {
+        Keyboard::Uniform(rgb, _) => {
+            args.push("rgb".into());
+            args.extend(rgb.map(|n| n.to_string()));
+        }
+        Keyboard::Effect {
+            mode,
+            speed,
+            color,
+            direction,
+            ..
+        } => {
+            args.push("effect".into());
+            args.extend([mode, speed, color, direction].map(|n| n.to_string()));
+        }
+        Keyboard::Level(_) => {}
+    }
+    args
+}
+
+// The HID helper rechecks power and the dark report under its device lock.
+pub(crate) fn restore_dark(last: &crate::keyboard::Keyboard, ac: bool) -> bool {
+    if !(1..=50).contains(&last.level()) {
+        return false;
+    }
+    let args = resume_args(last, ac);
+    lighting(&args.iter().map(String::as_str).collect::<Vec<_>>())
+        .is_some_and(|v| v["power"] == true && v["level"] == last.level())
 }
 
 #[derive(Debug, Default, Clone)]
@@ -551,6 +578,33 @@ impl Action {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn resume_passes_only_the_known_style_and_session_level() {
+        use crate::keyboard::Keyboard;
+        assert_eq!(
+            resume_args(&Keyboard::Level(31), false),
+            ["resume-battery", "31"]
+        );
+        assert_eq!(
+            resume_args(&Keyboard::Uniform([255; 3], 50), true),
+            ["resume", "50", "rgb", "255", "255", "255"]
+        );
+        let wave = Keyboard::Effect {
+            mode: 3,
+            level: 18,
+            speed: 4,
+            color: 0,
+            direction: 2,
+        };
+        assert_eq!(
+            resume_args(&wave, false),
+            ["resume-battery", "18", "effect", "3", "4", "0", "2"]
+        );
+        for n in [0, 51, 255] {
+            assert!(!restore_dark(&Keyboard::Level(n), true));
+        }
+    }
+
     #[test]
     fn no_service() {
         let s = State::default();

@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# XMG Control Center @VERSION@. Run this file from a trusted source as a regular user.
+set -euo pipefail
+export PATH=/usr/bin:/bin
+if (( EUID == 0 )); then
+    echo 'Start this installer without sudo.' >&2
+    exit 1
+fi
+case "${1:-}" in
+    '') option=--local ;;
+    --check|--diagnose) option=$1 ;;
+    *) echo 'Usage: bash xmg-@VERSION@.run [--check | --diagnose]' >&2; exit 2 ;;
+esac
+[[ $# -le 1 && -f $0 ]] || { echo 'Run the downloaded file directly with Bash.' >&2; exit 2; }
+work=$(mktemp -d /tmp/xmg-installer.XXXXXXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+echo 'XMG Control Center @VERSION@ | Checking the embedded Arch bundle'
+first=$(awk '/^__XMG_ARCHIVE__$/ {print NR+1; exit}' "$0")
+[[ $first =~ ^[0-9]+$ ]] || { echo 'Missing archive.' >&2; exit 1; }
+tail -n "+$first" -- "$0" > "$work/bundle.tar.gz"
+if [[ $(sha256sum < "$work/bundle.tar.gz") != '@SHA256@  -' ]]; then
+    echo 'The embedded archive is damaged. Installation stopped.' >&2
+    exit 1
+fi
+tar -xzf "$work/bundle.tar.gz" -C "$work" --strip-components=1
+(cd "$work" && sha256sum --strict -c packages.sha256)
+# Keep the original working directory for diagnostic reports.
+bash "$work/setup.sh" "$option"
+exit 0
+__XMG_ARCHIVE__

@@ -9,7 +9,21 @@ Press the profile button on your **XMG NEO 15 (E20)** during a game. Plasma show
 
 This open-source desktop app brings hardware profiles, cooling, lighting and power settings together on Linux. It includes an optional experimental kernel driver for the E20.
 
-**[Download](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/latest)** · <a href="#tested-hardware">Compatibility</a> · <a href="#installation">Install</a> · <a href="#updating">Update</a> · <a href="#uninstallation">Uninstall</a> · <a href="#screenshots">Screenshots</a> · <a href="#faq">FAQ</a> · [User guide](GUIDE.md)
+**[Download](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/latest)** · <a href="#tested-hardware">Compatibility</a> · <a href="#installation">Install</a> · <a href="#updating">Update</a> · <a href="#uninstallation">Uninstall</a> · <a href="#screenshots">Screenshots</a> · <a href="#faq">FAQ</a> · [User guide](GUIDE.md) · [Changelog](CHANGELOG.md)
+
+## Installation
+
+**Arch Linux and CachyOS · x86_64**
+
+Run this command as your regular user to install or update the app and experimental E20 driver.
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/main/setup.sh | bash
+```
+
+Setup checks the <a href="#tested-hardware">laptop and firmware</a> before installing the driver. If they do not match, you can run [hardware diagnostics](INSTALL.md#hardware-diagnostics) instead. On a supported E20, review the package list and enter your password when prompted. Reboot after the DKMS checks pass.
+
+This command runs the [installer from main](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/blob/main/setup.sh). It verifies the signed release manifest and archive checksum before extraction. For the app alone or to verify the download yourself, see [manual installation](INSTALL.md#verify-the-download).
 
 ![Overview in English with the Enthusiast profile, CPU and GPU temperatures, fan speeds and keyboard lighting](docs/images/overview.png)
 
@@ -57,16 +71,23 @@ N.1.06
 
 Other RAM or storage configurations of the same E20 should work if all [driver checks](INSTALL.md#check-the-laptop-first) pass. Other GPUs and generations are untested. The module also built for 6.18.68-1-cachyos-lts.
 
-## Installation
+## Installation options
 
-### Arch Linux and CachyOS
+Setup selects the kernel headers, installs dependencies and checks the driver build for each detected kernel. Use one controller manager at a time. Secure Boot may require [module signing](INSTALL.md#requirements).
 
-**First install only.** Already using the app? Skip to <a href="#updating">Updating</a>. The AUR package `xmg-control-center` targets a different laptop. Our package is `xmg-neo-e20-control-center`.
+* **Local installer**. If you already have a trusted copy of `xmg-0.6.5.run`, run `bash xmg-0.6.5.run` from its folder. It includes both packages and the diagnostic tool.
+* **Extracted Arch bundle**. After [verifying the archive](INSTALL.md#verify-the-download), run `bash setup.sh --local` in the extracted folder.
+* **Other models**. To help me add support, run `python3 -IB diagnose.py` from the extracted folder. You can skip any guided test. Review the report before attaching it to a public issue. Nothing is uploaded automatically.
 
-**1. Prepare your system.** On an up-to-date system with `sudo`, run the commands below in **Bash** as your regular user. If you use Fish, start `bash` first.
+<details>
+<summary><strong>Manual installation on Arch Linux and CachyOS</strong></summary>
+
+The AUR package `xmg-control-center` targets a different laptop. The E20 package is `xmg-neo-e20-control-center`.
+
+On an up-to-date system with `sudo`, run the commands below in **Bash** as your regular user. If you use Fish, start `bash` first.
 
 ```bash
-sudo pacman -S --needed curl cosign coreutils tar libarchive python polkit
+sudo pacman -S --needed curl cosign coreutils tar gzip libarchive python polkit
 ```
 
 For the **driver**, run only the line for each kernel you have installed. Check the running kernel with `uname -r`. [Other kernels and Secure Boot](INSTALL.md#requirements)
@@ -78,47 +99,9 @@ For the **driver**, run only the line for each kernel you have installed. Check 
 | CachyOS | `sudo pacman -S --needed dkms base-devel linux-cachyos-headers clang llvm lld` |
 | CachyOS LTS | `sudo pacman -S --needed dkms base-devel linux-cachyos-lts-headers clang llvm lld` |
 
-**2. Download and verify v0.6.3.** Start in a writable directory. This block creates a new folder, verifies the release workflow's Sigstore signature and checks the archive's SHA-256 before extraction. It stops on error. [Manual download and verification](INSTALL.md#verify-the-download)
+[Verify and extract the release archive](INSTALL.md#verify-the-download), then follow the [first installation instructions](INSTALL.md#first-install). Choose the app alone for desktop controls, available sensors and compatible ITE keyboard lighting. Hardware profiles, E20 fan readings and the light bar require the driver.
 
-```bash
-bash -e <<'XMG'
-version=0.6.3
-file="xmg-neo-e20-control-center-$version-arch-x86_64.tar.gz"
-repo="https://github.com/Darayavaush-84/XMG-Control-Center-Linux"
-mkdir "xmg-$version"
-cd "xmg-$version"
-for asset in SHA256SUMS SHA256SUMS.sigstore.json "$file"; do
-  curl -q --proto '=https' --proto-redir '=https' -fsSL \
-    "$repo/releases/download/v$version/$asset" -o "$asset"
-done
-cosign verify-blob --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity "$repo/.github/workflows/release.yml@refs/tags/v$version" \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
-sha256sum --check --strict --ignore-missing SHA256SUMS
-tar -xzf "$file"
-XMG
-```
-
-**3. Install.** Continue only after Cosign succeeds and the archive reports `OK`. From the same terminal, choose **one** option.
-
-**App and E20 driver** for hardware profiles, fan readings and the light bar. The first installer run checks prerequisites. The installer then tests the module build and requests administrator access.
-
-```bash
-cd xmg-0.6.3/xmg-neo-e20-control-center-0.6.3-arch-x86_64 &&
-  ./install.sh --check --driver &&
-  ./install.sh --driver &&
-  dkms status
-```
-
-**App only** for the desktop interface, available system sensors and compatible ITE keyboard lighting. This also installs the KDE indicator and keyboard access rule. Hardware profile detection requires the E20 driver.
-
-```bash
-cd xmg-0.6.3/xmg-neo-e20-control-center-0.6.3-arch-x86_64 &&
-  ./install.sh --check &&
-  ./install.sh
-```
-
-**4. Check and restart.** If you installed the driver, confirm `dkms status` shows `xmg-e20/0.3.1` as `installed` for your kernel. [Resolve build errors](INSTALL.md#verify-the-installation) before rebooting. After reboot, open **XMG Control Center** from Plasma and check the installation with `xmg-control-center --diagnose`.
+</details>
 
 <details>
 <summary><strong>Build from source on other distributions</strong></summary>
@@ -130,7 +113,7 @@ Only CachyOS has been tested. Check the [build requirements](INSTALL.md#requirem
   ./install.sh --driver
 ```
 
-For the app alone, omit `--driver` from both commands. For a build and tests without installation, run `./install.sh --build`. Follow the same post-install checks as above.
+For the app alone, omit `--driver` from both commands. For a build and tests without installation, run `./install.sh --build`. Afterwards, [verify the installation](INSTALL.md#verify-the-installation).
 
 </details>
 
@@ -138,8 +121,8 @@ For the app alone, omit `--driver` from both commands. For a build and tests wit
 
 **Settings → General → Updates** checks GitHub daily, including while the app runs in the tray. You can turn automatic checks off or select **Check now**. The app verifies the signature against the exact release tag and workflow. It saves your chosen archive in `~/Downloads` after checking its SHA-256. You decide when to install it.
 
-* **Arch or CachyOS:** wait for fan trials to finish, choose **Quit** in the tray and [upgrade the installed packages with pacman](INSTALL.md#upgrading). The first-install script stops if it finds an existing installation.
-* **Source:** use the old version's installer to remove it before installing the new version. Your preferences stay in your home directory.
+* On **Arch or CachyOS**, wait for fan trials to finish, choose **Quit** in the tray and [upgrade the installed packages with pacman](INSTALL.md#upgrading). If both the app and driver are installed through pacman, you can also rerun the <a href="#installation">one-line installer</a>.
+* For a **source installation**, use the old version's installer to remove it before installing the new version. Your preferences stay in your home directory.
 
 ## Uninstallation
 
@@ -200,7 +183,7 @@ The window and tray follow your desktop language. You can change both immediatel
 <details>
 <summary>Will it work on another XMG, TUXEDO, Eluktronics or Tongfang laptop?</summary>
 
-A shared chassis or keyboard alone does not establish compatibility. The [experimental driver](driver/README.md) checks the board, firmware, WMI interface and EC project. Keep those checks in place. The optional module is specific to the tested E20.
+A shared chassis or keyboard alone does not establish compatibility. The [experimental driver](driver/README.md) checks the board, firmware, WMI interface and EC project. Keep those checks in place. The optional module is specific to the tested E20. You can run [guided diagnostics](INSTALL.md#hardware-diagnostics) without installing it.
 
 </details>
 

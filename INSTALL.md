@@ -1,15 +1,53 @@
-# Installing XMG Control Center 0.6.3
+# Installing XMG Control Center 0.6.5
 
 [Quick start](README.md#installation) · [First install](#first-install) · [Upgrade](#upgrading) · [Remove](#removal) · [Personal settings](#personal-settings)
 
-Choose one installation method and use it for the whole lifecycle.
+Keep using the same packaging method for updates and removal.
 
 | Method | First install | Upgrade | Removal |
 | --- | --- | --- | --- |
-| Arch Linux or CachyOS bundle | `install.sh` calls pacman | `pacman -U` | `pacman -R` |
+| Arch Linux or CachyOS | Automatic setup or the verified bundle | Automatic setup for both packages, or `pacman -U` | `pacman -R` |
 | Build from the project source archive | `install.sh` builds locally | Remove the old version first | Matching source installer with `--remove` |
 
 The commands below assume Bash. Start with `bash` if your login shell is Fish. Use a regular account with sudo access. Never launch the GUI or the installer as root.
+
+## Automatic installation
+
+The [one-line installer](README.md#installation) runs the current setup script from the main branch. It downloads the latest stable Arch bundle and checks the signed manifest and the archive digest. Run it as your regular user. It supports a first installation of both packages or an upgrade when both are already installed through pacman. For an app-only or source installation, follow the manual instructions below.
+
+If you have already verified and extracted the Arch bundle, run `bash setup.sh --local` in that directory. Use `bash setup.sh --check` to preview compatibility without installing anything.
+
+### Verify the setup script before running it
+
+For a fixed version of the installer, use the following command from a trusted copy of this guide. It verifies the SHA-256 digest of `setup.sh` from tag `v0.6.5` before running it. The installer still selects the latest stable release.
+
+```bash
+bash -c 'set -e; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh; rmdir $d" EXIT; curl -qfsS https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/v0.6.5/setup.sh -o "$d/setup.sh"; echo "955811ec62541e9c14a62baf351b8f5e5e579f3c5648e1a0973290b5eecbf865  $d/setup.sh" | sha256sum -c -; bash "$d/setup.sh"'
+```
+
+## Single-file installer
+
+From the directory containing a trusted copy of `xmg-0.6.5.run`, run `bash xmg-0.6.5.run`. It includes the app, driver and diagnostic tool. Pacman may download missing dependencies. Add `--check` for a preview or `--diagnose` for diagnostics only. The installer checks its embedded archive. The separate `.run.sha256` file detects transfer errors. The signed release manifest covers the two archives and PKGBUILD only.
+
+## Hardware diagnostics
+
+Run `python3 -IB diagnose.py` from a writable directory on Linux with Python 3.11 or later. You can also use `bash setup.sh --diagnose`. Run as a regular user. For an unattended local inventory, run `python3 -IB diagnose.py --inventory-only`. Use `--output DIRECTORY` to choose an existing parent directory.
+
+The inventory works without an XMG driver. It records selected board and firmware fields, CPU and graphics hardware, WMI interfaces, ACPI metadata, ITE and internal HID identifiers, power limits, battery status, lighting, thermal and fan readings exposed by Linux. If ACPI tables are restricted, an optional sudo prompt runs only the system checksum tool on DSDT and SSDT files. The report excludes raw tables, firmware images, system UUIDs, serial numbers, network addresses, log files and typed text. WMI GUIDs identify firmware interfaces.
+
+After inventory, choose whether to run guided observations. Record an idle reference first. Try the physical profile button up to three times, keyboard and screen brightness, the light bar, AC disconnection and reconnection, another dedicated function button and manual suspend and resume. Skip any step you cannot perform safely. Save work before suspend. Restore the original mode, lighting and power connection yourself. The tool never sends EC commands, listens for keystrokes, changes settings or triggers suspend.
+
+ACPI monitoring starts before inventory and ends before the files are saved, including time spent at prompts. It requires Linux `genl` and ACPI multicast access. Inventory-only runs cover only the collection period. Linux may not expose every button or lid transition. The report distinguishes an unavailable or interrupted monitor from a session with no notifications. Unknown sources use a generic category and an 8-bit notification code. Raw payloads and arbitrary device names are excluded.
+
+Wait for the action instruction, perform the step and press Enter. Each completed step compares notifications during the baseline, the action until Enter and the observation period afterwards. Counts cover different durations. The report includes the duration of each phase. A notification alone cannot identify the setting that changed. Session times include suspend time. Sensor times are relative to the start of the action and exclude suspend time. Discarding a step removes its notifications. Ctrl+C during guided tests saves completed steps.
+
+Review the three files in the private report folder before sharing the ZIP.
+
+* `summary.txt` lists notification counts by phase and changes in readings.
+* `report.json` contains hardware information, sensor timelines, optional visual feedback and per-test comparisons.
+* `acpi-events.json` holds the session timeline, including WMI, battery, AC adapter, display, lid and special button notifications. It retains up to 4,096 notifications and counts excess events.
+
+Hardware combinations and firmware hashes can still distinguish configurations. The optional GitHub link opens a public issue form with generic text. No report is sent. Attach the ZIP manually only if you are comfortable publishing its contents.
 
 ## Check the laptop first
 
@@ -34,16 +72,16 @@ If the identifiers differ, stop before installing the driver. Choosing the app a
 
 ## Verify the download
 
-The [Arch quick start](README.md#installation) downloads and verifies the bundle automatically. For a manual download, install Cosign 3 and GNU coreutils from a trusted source. On an up-to-date Arch system use `sudo pacman -S --needed cosign coreutils`. From the [0.6.3 release](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/tag/v0.6.3) download **SHA256SUMS**, **SHA256SUMS.sigstore.json** and one project archive into a new, empty folder.
+The [Arch quick start](README.md#installation) downloads and verifies the bundle automatically. For a manual download, install Cosign 3 and GNU coreutils from a trusted source. On an up-to-date Arch system use `sudo pacman -S --needed cosign coreutils`. From the [0.6.5 release](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/tag/v0.6.5) download **SHA256SUMS**, **SHA256SUMS.sigstore.json** and one project archive into a new, empty folder.
 
-* **Arch Linux or CachyOS** uses `xmg-neo-e20-control-center-0.6.3-arch-x86_64.tar.gz`.
-* **Building from source** uses `xmg-neo-e20-control-center-0.6.3-source.tar.gz`. GitHub's automatic source snapshots have different checksums.
+* **Arch Linux or CachyOS** uses `xmg-neo-e20-control-center-0.6.5-arch-x86_64.tar.gz`.
+* **Building from source** uses `xmg-neo-e20-control-center-0.6.5-source.tar.gz`. GitHub's automatic source snapshots have different checksums.
 
 Run both checks from that folder before extracting anything.
 
 ```sh
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity 'https://github.com/Darayavaush-84/XMG-Control-Center-Linux/.github/workflows/release.yml@refs/tags/v0.6.3' \
+  --certificate-identity 'https://github.com/Darayavaush-84/XMG-Control-Center-Linux/.github/workflows/release.yml@refs/tags/v0.6.5' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS &&
   sha256sum --check --strict --ignore-missing SHA256SUMS
 ```
@@ -55,15 +93,15 @@ Extract **only the verified archive**. Choose the matching pair of commands in t
 **Arch bundle**
 
 ```bash
-tar -xzf xmg-neo-e20-control-center-0.6.3-arch-x86_64.tar.gz &&
-  cd xmg-neo-e20-control-center-0.6.3-arch-x86_64
+tar -xzf xmg-neo-e20-control-center-0.6.5-arch-x86_64.tar.gz &&
+  cd xmg-neo-e20-control-center-0.6.5-arch-x86_64
 ```
 
 **Source archive**
 
 ```bash
-tar -xzf xmg-neo-e20-control-center-0.6.3-source.tar.gz &&
-  cd xmg-neo-e20-control-center-0.6.3
+tar -xzf xmg-neo-e20-control-center-0.6.5-source.tar.gz &&
+  cd xmg-neo-e20-control-center-0.6.5
 ```
 
 Keep the original source directory or its verified archive. The source uninstaller checks the file list for that version.
@@ -76,7 +114,7 @@ Use a regular local account on x86_64 Linux with systemd, sudo and polkit. KDE P
 * **Driver.** Install DKMS, build tools and matching headers for each installed kernel. Examples include `base-devel`, `dkms`, `linux-cachyos-headers` and `linux-cachyos-lts-headers` on CachyOS. Use `linux-headers` for the standard Arch kernel. Clang-built kernels also need clang, llvm and lld.
 * **Source.** Use a writable system installation, recent stable Rust and Cargo, C and C++17 compilers, make, pkg-config, CMake 3.18+, GTK 3 and WebKitGTK 4.1 development files, libayatana-appindicator3, Qt and LayerShellQt 6.6+, OpenGL, Wayland and xkbcommon. Install Bash, Python 3.11+, curl, Cosign 3, xdg-utils, Node.js 22+, dbus-daemon, desktop-file-utils and xmllint. Cargo needs a network connection or a populated cache. Other distributions have not been tested.
 
-For the driver, run `uname -r` and check that `/lib/modules/$(uname -r)/build/.config` exists for that kernel. A readable configuration file alone does not guarantee a successful build. If you have just replaced your kernel and its headers, reboot into the matching kernel before installing. [Arch and CachyOS package commands](README.md#installation)
+For the driver, run `uname -r` and check that `/lib/modules/$(uname -r)/build/.config` exists for that kernel. A readable configuration file alone does not guarantee a successful build. If you have just replaced your kernel and its headers, reboot into the matching kernel before installing. [Arch and CachyOS package commands](README.md#installation-options)
 
 ## First install
 
@@ -116,26 +154,26 @@ xmg-profile-osd --version
 cat /sys/module/xmg_e20/version
 ```
 
-For this release the first two report 0.6.3 and the third reports 0.3.1. The DKMS package version follows the app, while the kernel module has its own version. If the third command fails, check `dkms status`, `modinfo xmg_e20` and the kernel log for build or signing errors.
+For this release the first two report 0.6.5 and the third reports 0.3.1. The DKMS package version follows the app, while the kernel module has its own version. If the third command fails, check `dkms status`, `modinfo xmg_e20` and the kernel log for build or signing errors.
 
 ## Upgrading
 
 Wait for temporary fan controls to finish, then choose **Quit** in the tray. Closing the window normally leaves the app running. The app can check and download updates without administrator privileges. It never installs them automatically.
 
-For a pacman installation, verify the new bundle as above. Check which packages you have with `pacman -Q xmg-neo-e20-control-center` and `pacman -Q xmg-e20-dkms`. The second package is optional. From the extracted bundle, use the example matching your installation. These filenames apply to 0.6.3-1.
+For a pacman installation, verify the new bundle as above. Check which packages you have with `pacman -Q xmg-neo-e20-control-center` and `pacman -Q xmg-e20-dkms`. The second package is optional. From the extracted bundle, use the example matching your installation. These filenames apply to 0.6.5-1.
 
 **App only**, including installations that already have module 0.3.1 from package 0.6.1-1.
 
 ```sh
 sha256sum --strict -c packages.sha256 &&
-  sudo pacman -U ./xmg-neo-e20-control-center-0.6.3-1-x86_64.pkg.tar.zst
+  sudo pacman -U ./xmg-neo-e20-control-center-0.6.5-1-x86_64.pkg.tar.zst
 ```
 
 **App and existing driver**, in one transaction.
 
 ```sh
 sha256sum --strict -c packages.sha256 &&
-  sudo pacman -U ./xmg-neo-e20-control-center-0.6.3-1-x86_64.pkg.tar.zst ./xmg-e20-dkms-0.6.3-1-x86_64.pkg.tar.zst
+  sudo pacman -U ./xmg-neo-e20-control-center-0.6.5-1-x86_64.pkg.tar.zst ./xmg-e20-dkms-0.6.5-1-x86_64.pkg.tar.zst
 ```
 
 Sign out and back in to restart the KDE indicator. If you updated the driver, check DKMS and reboot. The AUR package named `xmg-control-center` targets a different laptop. Check the origin of any existing installation before migrating.
@@ -188,4 +226,4 @@ Uninstallation keeps your profiles, lighting choices, update preferences and Lin
 
 ## Development
 
-From the source archive, `./install.sh --build` builds and runs tests without installing. On Arch, `packaging/package.sh` builds both archives, PKGBUILD and SHA256SUMS in `dist/0.6.3-1/`. Use a baseline Arch x86-64 build environment. On an optimized host, `XMG_CRT_DIR` can point to a directory containing the generic Arch glibc Scrt1.o. The packaging script checks the KDE indicator's ISA requirement.
+From the source archive, `./install.sh --build` builds and runs tests without installing. On Arch, `packaging/package.sh` builds the single-file installer and its checksum, both archives, PKGBUILD and SHA256SUMS in `dist/0.6.5-1/`. Use a baseline Arch x86-64 build environment. On an optimized host, `XMG_CRT_DIR` can point to a directory containing the generic Arch glibc Scrt1.o. The packaging script checks the KDE indicator's ISA requirement.

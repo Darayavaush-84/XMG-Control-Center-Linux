@@ -461,6 +461,8 @@
     "ui_startup_wait": "Start / oczekiwanie",
     "ui_raw_gpu_reading": "Surowy odczyt GPU",
     "ui_uptime": "Czas pracy",
+    "ui_ite_rejected_read": "Ostatni odrzucony odczyt ITE",
+    "ui_ite_rejected_ack": "Ostatnie odrzucone potwierdzenie zapisu ITE",
     "ui_wmi_title": "WMI od załadowania sterownika",
     "ui_wmi_io": "Odczyty / zapisy WMI",
     "ui_wmi_errors": "Błędy WMI",

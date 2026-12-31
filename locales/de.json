@@ -461,6 +461,8 @@
     "ui_startup_wait": "Start / Wartezeit",
     "ui_raw_gpu_reading": "GPU-Rohwert",
     "ui_uptime": "Betriebszeit",
+    "ui_ite_rejected_read": "Letzter abgelehnter ITE-Lesewert",
+    "ui_ite_rejected_ack": "Letzte abgelehnte ITE-Schreibbestätigung",
     "ui_wmi_title": "WMI seit Treiberstart",
     "ui_wmi_io": "WMI-Lese- / Schreibvorgänge",
     "ui_wmi_errors": "WMI-Fehler",

@@ -83,7 +83,7 @@ pub(crate) fn save(file: &str, data: &[u8]) -> std::io::Result<()> {
     save_at(&path, data)
 }
 
-fn save_at(path: &Path, data: &[u8]) -> std::io::Result<()> {
+pub(crate) fn save_at(path: &Path, data: &[u8]) -> std::io::Result<()> {
     use std::io::ErrorKind;
     if data.len() > 65536 {
         return Err(ErrorKind::InvalidInput.into());

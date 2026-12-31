@@ -461,6 +461,8 @@
     "ui_startup_wait": "Start / väntan",
     "ui_raw_gpu_reading": "GPU-råvärde",
     "ui_uptime": "Drifttid",
+    "ui_ite_rejected_read": "Senaste avvisade ITE-avläsning",
+    "ui_ite_rejected_ack": "Senaste avvisade skrivbekräftelse från ITE",
     "ui_wmi_title": "WMI sedan drivrutinen lästes in",
     "ui_wmi_io": "WMI-läsningar / skrivningar",
     "ui_wmi_errors": "WMI-fel",

@@ -1,3 +1,15 @@
+## XMG Control Center for Linux 0.6.5
+
+Changes since 0.6.3
+
+* Install or update the app and experimental E20 driver with one command on Arch Linux and CachyOS. Setup selects kernel headers, verifies the signed release and checks DKMS.
+* Install from a local bundle or a single `.run` file without downloading the release again.
+* Run guided hardware diagnostics on other laptops without installing the E20 driver. The local ZIP includes a filtered ACPI timeline and compares notifications before, during and after each test. You choose whether to share it.
+* Fixed a case where the ITE 8291 keyboard stayed dark after a short suspend. A manual switch-off still takes priority.
+* EC diagnostics now show the last rejected keyboard lighting report.
+
+The E20 kernel module remains at 0.3.1. No settings migration is required.
+
 ## XMG Control Center for Linux 0.6.3
 
 First public release for the XMG NEO 15 (E20) on KDE Plasma Wayland.

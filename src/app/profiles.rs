@@ -353,16 +353,16 @@ impl Preset {
                     queue.scheduler.switched(*prev, *target)
                 }
                 Action::Keys(level) => {
-                    queue.light.confirmed(*level);
+                    queue.light.confirmed(a);
                     queue.observe_light(Some(*level));
                 }
-                Action::Power(false) => queue.light.confirmed(0),
+                Action::Power(false) => queue.light.confirmed(a),
                 _ => {}
             }
             Ok(())
         });
         if applied.result.is_ok() && self.keyboard == Some(0) {
-            queue.light.confirmed(0);
+            queue.light.confirmed(&Action::Power(false));
         }
         Ok(applied)
     }

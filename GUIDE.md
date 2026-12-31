@@ -1,8 +1,8 @@
-# XMG Control Center 0.6.3 user guide
+# XMG Control Center 0.6.5 user guide
 
 [Install or remove](INSTALL.md) · [Hardware compatibility](README.md#tested-hardware) · [Driver reference](driver/README.md) · [KDE indicator](osd/README.md) · [Release notes](CHANGELOG.md)
 
-This guide covers the XMG NEO 15 (E20) on KDE Plasma Wayland. Run the app as your regular user. Dedicated E20 helpers handle privileged requests. Version 0.6.3 ships with kernel module 0.3.1 and can use compatible functions of 0.2.0, 0.2.1 and 0.3.0.
+This guide covers the XMG NEO 15 (E20) on KDE Plasma Wayland. Run the app as your regular user. Dedicated E20 helpers handle privileged requests. Version 0.6.5 ships with kernel module 0.3.1 and can use compatible functions of 0.2.0, 0.2.1 and 0.3.0.
 
 ## Getting started
 
@@ -173,6 +173,10 @@ The timer runs in the driver independently of the window. The driver also attemp
 The factory view compares three families and three profiles on EC 1.18. Selecting a table changes the graphs only. Blue shows rising thresholds and orange shows falling thresholds on the internal 0 to 200 scale. The blue band marks two CPU steps that can yield the same request. With the GPU at step zero, the second fan may behave differently. Thresholds do not guarantee RPM. A sample marker appears only for the detected table with a valid temperature.
 
 ## Controller diagnostics
+
+For a laptop without the E20 driver, see [standalone hardware diagnostics](INSTALL.md#hardware-diagnostics). The guided tests include ACPI notifications if the kernel exposes them.
+
+The diagnostics page and `xmg-control-center --diagnose` show the last rejected ITE keyboard lighting report when available. They distinguish reading the initial state from checking a change. After resume, the app recognises the known dark startup state and respects a manual switch-off.
 
 **System → EC diagnostics** takes one sample when opened. Choose **Read EC again** for another. Reads happen sequentially and can reflect different instants. The controller filters temperature readings, so they can differ from general system sensors.
 

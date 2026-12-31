@@ -65,9 +65,9 @@ def effect(fd):
     feature(fd, 136)
     packet = bytearray(9)
     n = fcntl.ioctl(fd, 0xC0094807, packet)
-    if n not in (8, 9):
+    if n not in (8, 9) or (n == 9 and packet[0] != 0):
         raise OSError(f"Risposta incompleta ({n})")
-    return bytes(packet[1:] if n == 9 and packet[0] == 0 else packet[:8])
+    return bytes(packet[1:] if n == 9 else packet[:8])
 
 
 def brightness(fd, level):
@@ -78,18 +78,25 @@ def brightness(fd, level):
     return effect(fd)
 
 
+# ITE 8291 rev. 0003. Levels 0 and 36 were observed on the E20.
+# Only the brightness byte may vary, and only on the initial read.
+WAKE_DARK = bytes.fromhex("88 00 05 05 00 08 01 00")
+
+
 def validate(raw, *, initial=False):
-    # ITE 8291 rev. 0003, rainbow observed lit at 36/50. This exact
-    # initial report is not an acknowledgement of a subsequent write.
-    if initial and raw == bytes.fromhex("88 00 05 05 24 08 01 00"):
+    if len(raw) != 8:
+        raise OSError("Risposta ITE incompleta")
+    if (initial and raw[:4] == WAKE_DARK[:4] and raw[5:] == WAKE_DARK[5:]
+            and raw[4] <= 50):
         return raw
     if (
-        len(raw) != 8
-        or raw[0] not in (136, 8)
+        raw[0] not in (136, 8)
         or raw[1] not in (1, 2, 3)
         or not 0 <= raw[4] <= 50
     ):
-        raise OSError("Stato ITE inatteso")
+        # Only the lighting feature report goes to the diagnostic channel.
+        # A rejected reply never produces a usable state on stdout.
+        raise OSError(json.dumps({"after_write": not initial, "bytes": list(raw)}))
     return raw
 
 
@@ -132,17 +139,33 @@ def effect_packet(mode, level, speed, color, direction):
     return (8, 2, mode, speed, level, color, direction, 0)
 
 
+def resume_args(state, level, style):
+    # A normal zero retains the mode. Reapply a known style only if the
+    # controller still reports the exact reset signature under the HID lock.
+    if not 1 <= int(level) <= 50:
+        raise ValueError("Livello non valido")
+    if not style:
+        return ["level", level]
+    if len(style) == 4 and style[0] == "rgb":
+        command = [*style, level]
+    elif len(style) == 5 and style[0] == "effect":
+        command = [*style[:2], level, *style[2:]]
+    else:
+        raise ValueError("Stile non valido")
+    return command if state == WAKE_DARK else ["level", level]
+
+
 def operate(fd, args):
     state = validate(effect(fd), initial=True)
     if args == ["read"]:
         return state
-    if len(args) == 2 and args[0] in ("resume", "resume-battery"):
+    if len(args) >= 2 and args[0] in ("resume", "resume-battery"):
         if state[1] == 1 or state[4] != 0:
             return state
         expected = "1" if args[0] == "resume" else "0"
         if Path("/sys/class/power_supply/AC0/online").read_text().strip() != expected:
             return state
-        args = ["level", args[1]]
+        args = resume_args(state, args[1], args[2:])
     if args == ["off"] or (len(args) == 2 and args[0] == "level"):
         level = 0 if args == ["off"] else int(args[1])
         if args[0] == "level" and level == 0:

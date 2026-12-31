@@ -26,6 +26,31 @@ fn saved() -> Saved {
     data.configure(Options::all(true), &state(), Some(Mode::Balanced));
     data
 }
+#[test]
+fn session_can_seed_colour_only_from_an_enabled_matching_lit_login() {
+    let mut login = saved();
+    let mut current = state();
+    login.remember(&Action::Color([255; 3], 50), &current);
+    assert_eq!(login.observed_uniform(&current), None);
+    current.ite_mode = Some(51);
+    assert_eq!(login.observed_uniform(&current), None);
+    current.ite_level = Some(50);
+    assert_eq!(
+        login.observed_uniform(&current),
+        Some(Keyboard::Uniform([255; 3], 50))
+    );
+    current.ite_on = false;
+    assert_eq!(login.observed_uniform(&current), None);
+    current.ite_on = true;
+    login.options.enabled = false;
+    assert_eq!(login.observed_uniform(&current), None);
+    login.options.enabled = true;
+    login.options.keyboard = false;
+    assert_eq!(login.observed_uniform(&current), None);
+    login.options.keyboard = true;
+    login.remember(&Action::Power(false), &current);
+    assert_eq!(login.observed_uniform(&current), None);
+}
 fn observed(state: &State) -> Observed<'_> {
     Observed {
         state,

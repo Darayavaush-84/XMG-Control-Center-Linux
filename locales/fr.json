@@ -461,6 +461,8 @@
     "ui_startup_wait": "Lancement / attente",
     "ui_raw_gpu_reading": "Mesure GPU brute",
     "ui_uptime": "Durée de fonctionnement",
+    "ui_ite_rejected_read": "Dernière lecture ITE rejetée",
+    "ui_ite_rejected_ack": "Dernière confirmation d’écriture ITE rejetée",
     "ui_wmi_title": "WMI depuis le chargement du pilote",
     "ui_wmi_io": "Lectures / écritures WMI",
     "ui_wmi_errors": "Erreurs WMI",

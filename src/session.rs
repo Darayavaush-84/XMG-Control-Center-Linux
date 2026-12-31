@@ -11,7 +11,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-fn runtime() -> io::Result<PathBuf> {
+pub(crate) fn runtime() -> io::Result<PathBuf> {
     let dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+packaging="$PWD/packaging"
 ver=$(awk -F '"' '/^version = /{print $2; exit}' Cargo.toml)
 [[ $ver =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 driver_ver=$(awk -F '"' '/^PACKAGE_VERSION=/{print $2; exit}' driver/e20/dkms.conf)
@@ -31,14 +32,14 @@ sources=$(python3 -IB packaging/layout.py module-files)
 mapfile -t driver_sources <<< "$sources"
 archive "$work/$name-source.tar.gz" --transform "s,^,$name/," \
     LICENSE LICENSES/*.txt THIRD_PARTY.txt GUIDE.md CONTRIBUTING.md docs/images/*.png .github/workflows/release.yml \
-    locales/*.json locales/README.md ui/flags/*.svg Cargo.toml Cargo.lock build.rs tauri.conf.json README.md CHANGELOG.md INSTALL.md NOTICE .gitignore install.sh \
+    locales/*.json locales/README.md ui/flags/*.svg Cargo.toml Cargo.lock build.rs tauri.conf.json README.md CHANGELOG.md INSTALL.md NOTICE .gitignore install.sh setup.sh diagnose.py \
     xmg*.desktop xmg-control-center.svg 70-*.rules assets/icon.png ui/index.html ui/neo-15-e20.png ui/*.{css,js} ui/fonts/*.{ttf,txt} tests/*.{js,cjs,json} benchmarks/*.{md,py,cpp} \
     src/*.{rs,py} src/{app,i18n}/*.rs driver/*.{md,py,policy,c} \
     "${driver_sources[@]}" driver/observe/{Kbuild,xmg_e20_observe.c} \
     osd/*.{md,cpp,hpp,desktop,rs} osd/CMakeLists.txt packaging/*.{sh,py,conf,in,service}
 hash=$(sha256sum "$work/$name-source.tar.gz" | cut -d' ' -f1)
 sed "s/@VERSION@/$ver/g;s/@SHA256@/$hash/g" packaging/PKGBUILD.in > "$work/PKGBUILD"
-cp LICENSE THIRD_PARTY.txt GUIDE.md NOTICE INSTALL.md README.md CHANGELOG.md "$work/$arch/"
+cp LICENSE THIRD_PARTY.txt GUIDE.md NOTICE INSTALL.md README.md CHANGELOG.md setup.sh diagnose.py "$work/$arch/"
 cp --parents LICENSES/*.txt docs/images/*.png ui/fonts/OFL-*.txt driver/README.md osd/README.md "$work/$arch/"
 sed "s/@PACKAGE_RELEASE@/$release/g" install.sh > "$work/$arch/install.sh"
 chmod 755 "$work/$arch/install.sh"
@@ -69,8 +70,11 @@ if LC_ALL=C readelf -n osd-check | grep -E 'ISA needed:.*x86-64-v[234]'; then
     exit 1
 fi
 mv ./*.pkg.tar.zst "$arch/"
-(cd "$arch" && sha256sum ./*.pkg.tar.zst packaging/layout.py >packages.sha256)
+(cd "$arch" && sha256sum ./*.pkg.tar.zst packaging/layout.py setup.sh install.sh diagnose.py >packages.sha256)
 archive "$arch.tar.gz" "$arch"
 sha256sum "$arch.tar.gz" "$name-source.tar.gz" PKGBUILD > SHA256SUMS
 install -m644 "$arch.tar.gz" "$name-source.tar.gz" PKGBUILD SHA256SUMS "$out/"
+bash "$packaging/standalone.sh" "$ver"
+install -m755 "xmg-$ver.run" "$out/"
+install -m644 "xmg-$ver.run.sha256" "$out/"
 echo "$out"

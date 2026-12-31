@@ -456,10 +456,10 @@ impl Change {
         match action {
             Action::Xmg(Request::Profile(target), prev) => q.scheduler.switched(prev, target),
             Action::Keys(level) | Action::Color(_, level) | Action::Effect { level, .. } => {
-                q.light.confirmed(level);
+                q.light.confirmed(&action);
                 q.observe_light(Some(level))
             }
-            Action::Power(false) => q.light.confirmed(0),
+            Action::Power(false) => q.light.confirmed(&action),
             _ => {}
         }
         let persisted = if matches!(
@@ -514,6 +514,7 @@ fn read_controls(q: &Queue) -> Value {
         "turbo":state.turbo, "boot":state.boot, "bootSupported":boot_supported(state.turbo),
         "panel":state.screen.map(|s|s.percent),
         "keyboard":{"present":state.keyboard,"backend":state.backend, "busy":state.usb_busy,
+            "rejected":crate::diagnostics::last_ite_error(),
             "canPower":state.key_power,"canDim":state.key_dim,"max":state.key_max,
             "level":state.ite_level,"mode":state.ite_mode,"on":state.ite_on,"effect":state.ite_effect,
             "batteryRestore":super::resume::battery_option(),

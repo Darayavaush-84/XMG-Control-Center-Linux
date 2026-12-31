@@ -15,7 +15,7 @@ function view() {
     vm.runInContext(read(file), scope, { filename: file });
   }
   const api = vm.runInContext(`({
-    app, t, curveInputs, curveEditor, coolingView, trialBanner, curveResult, driverStats,
+    app, t, curveInputs, curveEditor, coolingView, trialBanner, curveResult, driverStats, rejectedLighting,
     curveReason, curveAvailability, curveWarning, record, curveConfirmation, curvePoints, editCurve, initialCurve,
     factoryComparison, curveValues, demand, historyPlot, historyLabel, tables: fixtureTables
   })`, scope);
@@ -32,6 +32,21 @@ function view() {
   });
   return api;
 }
+
+test('only rejected ITE reports show diagnostics, with read and confirmation distinguished', () => {
+  const { app, t, rejectedLighting } = view();
+  assert.equal(rejectedLighting(null), '');
+  assert.equal(rejectedLighting(undefined), '');
+  for (const language of Object.keys(catalogs)) {
+    app.language = language;
+    for (const after_write of [false, true]) {
+      const html = rejectedLighting({ after_write, bytes: [136, 240, 5, 5, 0, 8, 1, 0] });
+      assert.ok(html.includes(t(after_write ? 'ui_ite_rejected_ack' : 'ui_ite_rejected_read')));
+      assert.match(html, /88 F0 05 05 00 08 01 00/);
+      assert.doesNotMatch(html, /ui_ite_|undefined|NaN|<button/);
+    }
+  }
+});
 
 test('passive WMI counters are optional and distinguish wait from wire time', () => {
   const {app, driverStats, t} = view();

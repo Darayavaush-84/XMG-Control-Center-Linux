@@ -1,11 +1,11 @@
 //! Restore only a previously lit ITE keyboard after a power transition
-//! or wake. Battery operation requires a separate, local opt-in. Never change login settings, colors, profiles or the EC timer.
+//! or wake. Battery operation requires a separate, local opt-in. Preserve
+//! the last known style across an ITE reset without changing preferences.
 use super::queue::Queue;
+use crate::keyboard::Keyboard;
+use crate::platform::Action;
 use crate::{advanced, config, e20, i18n as tr, metrics, platform, startup};
-use std::sync::{
-    atomic::{AtomicU8, Ordering},
-    Weak,
-};
+use std::sync::{Mutex, Weak};
 use std::time::{Duration, Instant};
 
 const BATTERY_FILE: &str = "keyboard-battery";
@@ -41,33 +41,53 @@ pub(super) fn set_battery(enabled: bool) -> Result<(), &'static str> {
     Ok(())
 }
 
-// 0 means no observation yet. A manual off must survive a resume even
-// though the driver clears its volatile hint during that transition.
-const OFF: u8 = 255;
-
+// None means no observation yet. A zero level is an explicit switch-off.
+// Keep style and brightness together, including when login restore is off.
 #[derive(Default)]
-pub(super) struct Light(AtomicU8);
+pub(super) struct Light(Mutex<Option<Keyboard>>);
 impl Light {
-    pub fn confirmed(&self, n: u8) {
-        if n <= 50 {
-            self.0
-                .store(if n == 0 { OFF } else { n }, Ordering::Release);
-        }
+    pub fn confirmed(&self, action: &Action) {
+        let Ok(mut last) = self.0.lock() else { return };
+        *last = Some(match *action {
+            Action::Power(false) => last.take().unwrap_or(Keyboard::Level(0)).with_level(0),
+            Action::Keys(n @ 1..=50) => last.take().unwrap_or(Keyboard::Level(n)).with_level(n),
+            Action::Color(rgb, n) => Keyboard::Uniform(rgb, n),
+            Action::Effect {
+                mode,
+                level,
+                speed,
+                color,
+                direction,
+            } => Keyboard::Effect {
+                mode,
+                level,
+                speed,
+                color,
+                direction,
+            },
+            _ => return,
+        });
     }
-    fn level(&self) -> u8 {
-        self.0.load(Ordering::Acquire)
+    fn last(&self) -> Option<Keyboard> {
+        self.0.lock().ok()?.clone()
     }
     pub fn capture(&self, state: &platform::State) {
-        if let (true, Some(level @ 1..=50)) = (state.ite_on, state.ite_level) {
-            // Passive observations can refresh a brightness, but only a
-            // confirmed explicit action can cancel a deliberate switch-off.
-            let prior = self.level();
-            if prior != OFF && prior != level {
-                let _ = self
-                    .0
-                    .compare_exchange(prior, level, Ordering::AcqRel, Ordering::Acquire);
-            }
+        if !state.ite_on || !matches!(state.ite_level, Some(1..=50)) {
+            return;
         }
+        // Mode 51 has no RGB readback. At session start use the login
+        // colour only if the observed mode and positive level agree.
+        let seed = if state.ite_mode == Some(51) && self.last().is_none() {
+            startup::Saved::read().observed_uniform(state)
+        } else {
+            None
+        };
+        let Ok(mut last) = self.0.lock() else { return };
+        // A passive sample cannot undo a deliberate switch-off.
+        if last.as_ref().is_some_and(|k| k.level() == 0) {
+            return;
+        }
+        *last = Keyboard::capture(state, last.take().or(seed));
     }
 }
 
@@ -142,7 +162,7 @@ pub(super) fn watch(queue: Weak<Queue>) {
         let Ok(_io) = q.io.try_lock() else { continue };
         if !seeded {
             // Capture once, after login, even if the window was never opened.
-            if q.light.level() == 0
+            if q.light.last().is_none()
                 && (advanced::keyboard_timer().as_deref() == Some("on")
                     || battery_setting() == Some(true))
             {
@@ -159,8 +179,11 @@ pub(super) fn watch(queue: Weak<Queue>) {
             continue;
         }
         let Some(ac) = ac else { continue };
-        let last = q.light.level();
-        if !(1..=50).contains(&last) || !permitted(ac) {
+        let Some(last) = q.light.last() else {
+            edges.pending = None;
+            continue;
+        };
+        if !(1..=50).contains(&last.level()) || !permitted(ac) {
             edges.pending = None;
             continue;
         }
@@ -168,7 +191,7 @@ pub(super) fn watch(queue: Weak<Queue>) {
             continue;
         };
         let state = platform::State::read_keyboard();
-        match plan(last, state.ite_level, state.ite_on, state.key_dim) {
+        match plan(last.level(), state.ite_level, state.ite_on, state.key_dim) {
             Plan::Wait => continue, // The HID ACL can arrive after session activation.
             Plan::Done => {
                 q.light.capture(&state);
@@ -177,9 +200,9 @@ pub(super) fn watch(queue: Weak<Queue>) {
                 if !active.current() {
                     continue;
                 }
-                if q.light.level() == last && permitted(ac) {
+                if q.light.last().as_ref() == Some(&last) && permitted(ac) {
                     // A lost write acknowledgement is never a reason to retry.
-                    if platform::restore_dark(level, ac) {
+                    if platform::restore_dark(&last, ac) {
                         q.observe_light(Some(level));
                     }
                 }

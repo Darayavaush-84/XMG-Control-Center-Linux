@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.18)
-project(xmg-profile-osd VERSION 0.6.3 LANGUAGES CXX)
+project(xmg-profile-osd VERSION 0.6.5 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)

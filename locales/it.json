@@ -461,6 +461,8 @@
     "ui_startup_wait": "Avvio / attesa",
     "ui_raw_gpu_reading": "Valore GPU grezzo",
     "ui_uptime": "Tempo dall’avvio",
+    "ui_ite_rejected_read": "Ultima lettura ITE rifiutata",
+    "ui_ite_rejected_ack": "Ultima conferma di scrittura ITE rifiutata",
     "ui_wmi_title": "WMI dal caricamento del driver",
     "ui_wmi_io": "Letture / scritture WMI",
     "ui_wmi_errors": "Errori WMI",

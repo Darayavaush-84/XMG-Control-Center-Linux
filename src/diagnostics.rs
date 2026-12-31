@@ -1,5 +1,75 @@
-//! Explicit read-only diagnostics. Only confirmed measurements go to stdout.
+//! Diagnostic information is kept separate from actionable hardware state.
 use crate::{advanced, config, cooling, e20, i18n as tr, monitor, pack, platform, turbo};
+use std::{
+    path::{Path, PathBuf},
+    sync::Mutex,
+};
+
+// Only the eight bytes of an ITE lighting feature report. Do not retain
+// arbitrary stderr, device paths or input reports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RejectedLighting {
+    after_write: bool,
+    bytes: [u8; 8],
+}
+
+static LAST_REJECTION: Mutex<Option<RejectedLighting>> = Mutex::new(None);
+
+fn rejection_path() -> Option<PathBuf> {
+    Some(
+        crate::session::runtime()
+            .ok()?
+            .join("xmg-ite-rejected.json"),
+    )
+}
+
+impl RejectedLighting {
+    fn decode(data: &[u8]) -> Option<Self> {
+        serde_json::from_slice(data).ok()
+    }
+
+    fn hex(self) -> String {
+        self.bytes.map(|b| format!("{b:02X}")).join(" ")
+    }
+
+    fn save(self, path: &Path) {
+        if let Ok(data) = serde_json::to_vec(&self) {
+            let _ = config::save_at(path, &data);
+        }
+    }
+
+    fn load(path: &Path) -> Option<Self> {
+        Self::decode(&config::document(path).ok()??)
+    }
+}
+
+pub(crate) fn record_ite_error(stderr: &[u8]) {
+    let Some(report) = RejectedLighting::decode(stderr) else {
+        return;
+    };
+    let Ok(mut last) = LAST_REJECTION.lock() else {
+        return;
+    };
+    if *last == Some(report) {
+        return;
+    }
+    *last = Some(report);
+    // Read-only invocations may show a fresh error, but leave the session
+    // record from login or the tray untouched.
+    if std::env::args_os()
+        .any(|a| a == "--diagnose" || a == "--check-restore" || a == "--screenshot")
+    {
+        return;
+    }
+    if let Some(path) = rejection_path() {
+        report.save(&path);
+    }
+}
+
+pub(crate) fn last_ite_error() -> Option<RejectedLighting> {
+    (*LAST_REJECTION.lock().ok()?).or_else(|| RejectedLighting::load(&rejection_path()?))
+}
 
 pub(crate) fn report() {
     let module = platform::read_trim(std::path::Path::new("/sys/module/xmg_e20/version"));
@@ -123,6 +193,14 @@ pub(crate) fn report() {
         Err(error) => println!("{}", error.label()),
     }
     let state = platform::State::read();
+    if let Some(rejected) = last_ite_error() {
+        let label = if rejected.after_write {
+            tr::ui_ite_rejected_ack()
+        } else {
+            tr::ui_ite_rejected_read()
+        };
+        println!("{label}  {}", rejected.hex());
+    }
     println!(
         "Turbo Boost  {}",
         state
@@ -229,5 +307,53 @@ pub(crate) fn report() {
                 println!("{}", tr::ui_dynamic_error());
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn lighting_diagnostics_require_an_exact_report_and_stage() {
+        for error in [
+            "Device busy",
+            r#"{"after_write":false,"bytes":[136,4,5,5,0,8,1]}"#,
+            r#"{"after_write":false,"bytes":[136,4,5,5,0,8,1,0,0]}"#,
+            r#"{"after_write":false,"bytes":[136,256,5,5,0,8,1,0]}"#,
+            r#"{"after_write":0,"bytes":[136,4,5,5,0,8,1,0]}"#,
+            r#"{"bytes":[136,4,5,5,0,8,1,0]}"#,
+            r#"{"after_write":false,"bytes":[136,4,5,5,0,8,1,0],"path":"extra"}"#,
+        ] {
+            assert_eq!(RejectedLighting::decode(error.as_bytes()), None);
+            record_ite_error(error.as_bytes());
+        }
+    }
+
+    #[test]
+    fn last_lighting_report_is_private_and_replaced_instead_of_appended() {
+        use std::{fs, os::unix::fs::PermissionsExt};
+        let dir = std::env::temp_dir().join(format!("xmg-ite-test-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("last.json");
+        let first = RejectedLighting::decode(
+            br#"{"after_write": false, "bytes": [136, 240, 5, 5, 0, 8, 1, 0]}"#,
+        )
+        .unwrap();
+        assert_eq!(first.hex(), "88 F0 05 05 00 08 01 00");
+        assert_eq!(RejectedLighting::load(&path), None);
+        first.save(&path);
+        assert_eq!(RejectedLighting::load(&path), Some(first));
+        let second = RejectedLighting {
+            after_write: true,
+            bytes: [136, 0, 5, 5, 17, 8, 1, 0],
+        };
+        second.save(&path);
+        assert_eq!(RejectedLighting::load(&path), Some(second));
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+        assert_eq!(
+            fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

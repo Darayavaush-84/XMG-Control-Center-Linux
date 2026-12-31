@@ -240,6 +240,12 @@ function driverStats(s) {
   ]));
 }
 
+function rejectedLighting(report) {
+  if (!report) return '';
+  const label = t(report.after_write ? 'ui_ite_rejected_ack' : 'ui_ite_rejected_read');
+  return section(t('ui_rgb_keyboard'), details([[label, report.bytes.map(byte).join(' ')]]));
+}
+
 function diagnostic() {
   const body = inspectionPanel('ec', (s) => {
     const d = s.data;
@@ -272,6 +278,7 @@ function diagnostic() {
     section(t('ui_embedded_controller'), body, inspectButton('ec')) +
     note(t('ui_sample_hint')) +
     driverStats(app.live.controller?.stats) +
+    rejectedLighting(app.controls?.keyboard?.rejected) +
     `<div class="actions">${link('curves', t('ui_view_factory_curves'))}</div>`
   );
 }

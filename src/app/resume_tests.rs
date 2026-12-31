@@ -100,19 +100,22 @@ fn fast_replug_replaces_the_pending_battery_event() {
 fn manual_off_or_already_lit_always_wins() {
     let light = Light::default();
     for desired in 1..=50 {
-        light.confirmed(desired);
+        light.confirmed(&Action::Keys(desired));
         for current in 1..=50 {
-            assert_eq!(plan(light.level(), Some(current), true, true), Plan::Done);
+            assert_eq!(
+                plan(light.last().unwrap().level(), Some(current), true, true),
+                Plan::Done
+            );
         }
         assert_eq!(plan(desired, Some(0), false, false), Plan::Done);
-        light.confirmed(0);
-        assert_eq!(plan(light.level(), Some(0), false, true), Plan::Done);
-        light.capture(&platform::State::default());
-        assert_eq!(plan(light.level(), Some(0), false, true), Plan::Done);
+        light.confirmed(&Action::Power(false));
         assert_eq!(
-            plan(Light::default().level(), Some(0), false, true),
+            plan(light.last().unwrap().level(), Some(0), false, true),
             Plan::Done
         );
+        light.capture(&platform::State::default());
+        assert_eq!(light.last(), Some(Keyboard::Level(0)));
+        assert_eq!(Light::default().last(), None);
     }
 }
 
@@ -125,12 +128,76 @@ fn manual_off_is_not_cancelled_by_a_late_observation() {
         ..platform::State::default()
     };
     light.capture(&bright);
-    assert_eq!(light.level(), 50);
-    light.confirmed(0);
+    assert_eq!(light.last(), Some(Keyboard::Level(50)));
+    light.confirmed(&Action::Power(false));
     light.capture(&bright);
-    assert_eq!(light.level(), OFF);
-    light.confirmed(36);
-    assert_eq!(light.level(), 36);
+    assert_eq!(light.last(), Some(Keyboard::Level(0)));
+    light.confirmed(&Action::Keys(36));
+    assert_eq!(light.last(), Some(Keyboard::Level(36)));
+}
+
+#[test]
+fn short_deep_wake_keeps_the_last_confirmed_style_and_level() {
+    let light = Light::default();
+    let mut edges = Edges::default();
+    light.confirmed(&Action::Color([255; 3], 25));
+    light.confirmed(&Action::Keys(50));
+    assert!(!edges.observe(at(0), Some(at(5200)), Some(true)));
+    // Recorded CLOCK_BOOTTIME minus CLOCK_MONOTONIC after one S3 cycle.
+    let gap = Duration::from_millis(7583);
+    assert!(!edges.observe(at(2), Some(at(5202) + gap), Some(true)));
+    assert!(edges.observe(at(4), Some(at(5204) + gap), Some(true)));
+    let dark = platform::State {
+        ite_on: false,
+        ite_level: Some(0),
+        ite_mode: Some(5),
+        ite_effect: Some([5, 8, 1]),
+        key_dim: true,
+        ..Default::default()
+    };
+    light.capture(&dark);
+    assert_eq!(light.last(), Some(Keyboard::Uniform([255; 3], 50)));
+    let decide = || {
+        plan(
+            light.last().unwrap().level(),
+            dark.ite_level,
+            dark.ite_on,
+            dark.key_dim,
+        )
+    };
+    assert_eq!(decide(), Plan::Restore(50));
+    light.confirmed(&Action::Power(false));
+    assert_eq!(decide(), Plan::Done);
+    light.confirmed(&Action::Keys(16));
+    assert_eq!(light.last(), Some(Keyboard::Uniform([255; 3], 16)));
+    assert_eq!(decide(), Plan::Restore(16));
+}
+
+#[test]
+fn observed_effect_replaces_an_older_colour_and_survives_zero() {
+    let light = Light::default();
+    light.confirmed(&Action::Color([11, 22, 33], 34));
+    let mut effect = platform::State {
+        ite_on: true,
+        ite_level: Some(18),
+        ite_mode: Some(3),
+        ite_effect: Some([4, 0, 2]),
+        ..Default::default()
+    };
+    light.capture(&effect);
+    effect.ite_level = Some(0);
+    effect.ite_on = false;
+    light.capture(&effect);
+    assert_eq!(
+        light.last(),
+        Some(Keyboard::Effect {
+            mode: 3,
+            level: 18,
+            speed: 4,
+            color: 0,
+            direction: 2,
+        })
+    );
 }
 
 // Real monotonic elapsed ms, sleep ms, AC0 and sparse ITE readings from two
@@ -146,7 +213,7 @@ fn replay_measured_power_cycles_with_battery_setting_on_off_and_manual_off() {
             for manual in [false, true] {
                 let mut edges = Edges::default();
                 let mut writes = vec![];
-                let last = if manual { OFF } else { samples[0].3.unwrap() };
+                let last = if manual { 0 } else { samples[0].3.unwrap() };
                 for &(elapsed, sleep, online, sample) in samples {
                     let ac = online == 1;
                     if !edges.observe(

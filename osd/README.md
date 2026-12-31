@@ -1,4 +1,4 @@
-# KDE profile indicator 0.6.3
+# KDE profile indicator 0.6.5
 
 Press the laptop's profile button and Plasma Wayland shows the mode confirmed by the controller for two seconds. The overlay appears on the active screen, leaves mouse and keyboard input alone and reserves no desktop space. Changes confirmed by Control Center normally stay silent. The tray follows external changes without opening the window.
 

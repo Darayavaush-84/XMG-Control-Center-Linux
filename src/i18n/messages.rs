@@ -20,6 +20,8 @@ catalog! {
     ui_wmi_time,
     ui_wmi_wait,
     ui_wmi_retry,
+    ui_ite_rejected_read,
+    ui_ite_rejected_ack,
     tray_open,
     tray_keyboard,
     ui_automatic_switching,

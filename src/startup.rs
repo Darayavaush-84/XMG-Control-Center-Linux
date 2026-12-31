@@ -237,6 +237,13 @@ impl Saved {
             _ => None,
         }
     }
+    pub(crate) fn observed_uniform(&self, state: &State) -> Option<Keyboard> {
+        if self.keyboard_off || !state.ite_on || state.ite_mode != Some(51) {
+            return None;
+        }
+        let level = self.last_level()?;
+        (state.ite_level == Some(level)).then_some(Keyboard::Uniform(self.uniform()?, level))
+    }
     pub fn last_level(&self) -> Option<u8> {
         self.keyboard
             .as_ref()
