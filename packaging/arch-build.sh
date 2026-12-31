@@ -4,12 +4,13 @@ set -euo pipefail
 archive=${1:?Source archive required}
 release=${2:?Package release required}
 output=${3:?Output directory required}
+[[ $# == 3 || ( $# == 4 && $4 == --audit-only ) ]] || exit 2
 image=docker.io/library/archlinux:base-devel@sha256:5156130a76cb30d6ac51cf4eddc9973337d5f8cf07eb40cea830850fac016f69
 [[ $release =~ ^[0-9]+\.[0-9]+\.[0-9]+-[1-9][0-9]*$ && -f $archive ]]
 [[ ${SOURCE_DATE_EPOCH:-0} =~ ^[0-9]+$ ]]
 [[ ${XMG_JOBS:-2} =~ ^[1-9][0-9]?$ ]]
 command -v docker >/dev/null || { echo 'A running Docker engine is required to build release packages.' >&2; exit 1; }
-if [[ -f $output/SHA256SUMS.sigstore.json ]]; then
+if [[ $# == 3 && -f $output/SHA256SUMS.sigstore.json ]]; then
     echo 'Refusing to overwrite an already signed distribution. Set XMG_DIST_DIR to a fresh directory.' >&2
     exit 1
 fi
@@ -27,7 +28,7 @@ container=$(docker run --detach --rm --platform linux/amd64 --network bridge \
 docker exec "$container" bash -ec '
     pacman -Syu --noconfirm --needed base-devel rust cmake python nodejs desktop-file-utils \
         dbus systemd libxml2 gtk3 libayatana-appindicator webkit2gtk-4.1 qt6-base kidletime \
-        layer-shell-qt libglvnd curl cosign xdg-utils dkms polkit zstd
+        layer-shell-qt libglvnd curl cosign xdg-utils dkms polkit zstd cargo-audit pyalpm
     useradd -m -s /bin/bash builder
     install -d -o builder -g builder /build
     pacman -Q rust gcc qt6-base webkit2gtk-4.1
@@ -36,7 +37,14 @@ docker exec "$container" bash -ec '
 builder=(docker exec --user builder --workdir /build --env HOME=/home/builder
          --env CARGO_HOME=/home/builder/.cargo --env LC_ALL=C.UTF-8)
 "${builder[@]}" -i "$container" tar --no-same-owner --strip-components=1 -xzf - < "$archive"
+# Check the actual build environment. Keep advisory data out of the source tree.
+"${builder[@]}" "$container" python3 -IB packaging/audit_arch.py
+"${builder[@]}" "$container" cargo audit --deny warnings
 "${builder[@]}" "$container" cargo fetch --locked --target x86_64-unknown-linux-gnu
+if [[ $# == 4 ]]; then
+    echo 'Dependency checks completed. No packages built.'
+    exit 0
+fi
 docker network disconnect bridge "$container"
 [[ $(docker inspect --format '{{len .NetworkSettings.Networks}}' "$container") == 0 ]]
 echo 'Starting offline build and tests as builder (no network or host mounts).'

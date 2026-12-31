@@ -1,3 +1,10 @@
+## Unreleased
+
+### Security
+
+* Update serde_json to 1.0.157 and url to 2.5.9 to address four RustSec advisories. Refresh form_urlencoded, serde, serde_core, serde_derive and pin-project-lite to keep the dependency set compatible and avoid withdrawn releases.
+* Check the locked Rust dependencies and the Arch build environment for published security advisories before building installers.
+
 ## XMG Control Center for Linux 0.7.0
 
 * On battery, the physical profile button now turns off workload switching and shows the manual change in KDE. The window and tray follow the same setting.

@@ -281,6 +281,15 @@ From the source archive, `./install.sh --build` builds locally and runs tests wi
 
 Outputs go to `dist/0.7.0-1/`. For a separate local test run use `XMG_DIST_DIR=/path/to/output bash packaging/package.sh`. Local outputs have checksums. Only the release workflows issue the project signatures.
 
+### Dependency checks
+
+Run `bash packaging/package.sh --audit-only` to check dependencies in a disposable Arch container without building or signing an installer. This works even if the output directory already contains a signed release. The [dependency workflow](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/actions/workflows/dependencies.yml) runs on pushes to `main`, pull requests and manual requests. The installer build checks its own container before switching off networking. New release tags also run the checks before signing checksums.
+
+* `cargo audit --deny warnings` checks the entire lockfile against [RustSec](https://rustsec.org/) and the crates.io index. Vulnerabilities and warnings, including withdrawn versions, stop the build. Update the affected packages and the Linux license inventory in `THIRD_PARTY.txt`, then rerun the tests.
+* The [Arch Security Tracker](https://security.archlinux.org/) check uses the container's package versions. It stops on versions below a published fix or an exact match for a version marked vulnerable. Other matches without a listed fix appear in the log for review. Check those against upstream release notes before publication. This check covers the builder. Users still need to update their system libraries.
+
+If a check fails to retrieve or read the advisory data, resolve the error and rerun it. The build does not upload the host's package list.
+
 ### Release verification
 
 The manual [Build and sign installers workflow](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/actions/workflows/installers.yml) runs on `main`. It checks the release tag against the application and driver sources, creates the packages in a disposable Arch container and verifies the archives. A separate job signs the complete installers and build record. Its identity is tied to `installers.yml@refs/heads/main`.

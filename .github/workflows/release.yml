@@ -16,9 +16,15 @@ on:
         required: true
 permissions:
   contents: read
-  id-token: write
 jobs:
+  dependencies:
+    if: github.repository == 'Darayavaush-84/XMG-Control-Center-Linux' && github.ref_type == 'tag'
+    uses: ./.github/workflows/dependencies.yml
   sign:
+    needs: dependencies
+    permissions:
+      contents: read
+      id-token: write
     if: github.repository == 'Darayavaush-84/XMG-Control-Center-Linux' && github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 10

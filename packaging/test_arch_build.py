@@ -21,6 +21,9 @@ case "$1" in
     exec)
         case "$*" in
             *--strip-components*) cat >/dev/null ;;
+            *audit_arch.py*) exit "$ARCH_RC" ;;
+            *"cargo audit"*) exit "$RUST_RC" ;;
+            *"cargo fetch"*) exit "$FETCH_RC" ;;
             *package.sh*) exit "$BUILD_RC" ;;
         esac ;;
     network) exit "$DISCONNECT_RC" ;;
@@ -49,12 +52,13 @@ class BuildIsolation(unittest.TestCase):
         docker.chmod(0o700)
         self.log = self.base / "calls"
 
-    def invoke(self, ok=False, **settings):
+    def invoke(self, *args, ok=False, **settings):
         self.log.write_text("")
         env = dict(PATH=f"{self.base}:/usr/bin:/bin", TEST_LOG=str(self.log),
-                   MOUNTS="0", NETWORKS="0", DISCONNECT_RC="0", BUILD_RC="0")
+                   MOUNTS="0", NETWORKS="0", DISCONNECT_RC="0", BUILD_RC="0",
+                   ARCH_RC="0", RUST_RC="0", FETCH_RC="0")
         env.update(settings)
-        p = subprocess.run(["bash", SCRIPT, self.source, "0.7.0-1", self.output],
+        p = subprocess.run(["bash", SCRIPT, self.source, "0.7.0-1", self.output, *args],
                            env=env, capture_output=True, text=True, timeout=10)
         self.assertEqual(p.returncode == 0, ok, p.stderr)
         calls = self.log.read_text()
@@ -68,10 +72,39 @@ class BuildIsolation(unittest.TestCase):
         self.assertNotIn("--mount", log)
         self.assertNotIn("--privileged", log)
         self.assertIn("--user builder", log)
+        self.assertIn("cargo-audit pyalpm", log)
+        self.assertLess(log.index("--strip-components"), log.index("audit_arch.py"))
+        self.assertLess(log.index("audit_arch.py"), log.index("cargo audit --deny warnings"))
+        self.assertLess(log.index("cargo audit --deny warnings"), log.index("cargo fetch --locked"))
         self.assertLess(log.index("cargo fetch --locked"), log.index("network disconnect"))
         self.assertLess(log.index("network disconnect"), log.index("CARGO_NET_OFFLINE=true"))
         self.assertLess(log.index("CARGO_NET_OFFLINE=true"), log.index("package.sh --container"))
         self.assertEqual(len(list(self.output.iterdir())), 6)
+
+    def test_failed_checks_stop_both_paths_before_build_or_export(self):
+        for fault in ("ARCH_RC", "RUST_RC", "FETCH_RC"):
+            for args in ((), ("--audit-only",)):
+                with self.subTest(fault=fault, args=args):
+                    log = self.invoke(*args, **{fault: "1"})
+                    self.assertNotIn("package.sh --container", log)
+                    self.assertNotIn("cp test-container", log)
+                    self.assertFalse(self.output.exists())
+
+    def test_audit_only_never_touches_signed_output(self):
+        self.output.mkdir()
+        signed = self.output / "SHA256SUMS.sigstore.json"
+        signed.write_text("existing")
+        log = self.invoke("--audit-only", ok=True)
+        self.assertIn("audit_arch.py", log)
+        self.assertIn("cargo audit --deny warnings", log)
+        self.assertIn("cargo fetch --locked", log)
+        self.assertNotIn("package.sh --container", log)
+        self.assertNotIn("cp test-container", log)
+        self.assertEqual(list(self.output.iterdir()), [signed])
+        self.assertEqual(signed.read_text(), "existing")
+
+    def test_unknown_option_cannot_skip_checks(self):
+        self.assertEqual(self.invoke("--skip-audit"), "")
 
     def test_refuse_mounts_or_remaining_network(self):
         for fault in ("MOUNTS", "DISCONNECT_RC", "NETWORKS"):
