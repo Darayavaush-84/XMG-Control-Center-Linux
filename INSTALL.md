@@ -13,21 +13,21 @@ The commands below assume Bash. Start with `bash` if your login shell is Fish. U
 
 ## Automatic installation
 
-The [one-line installer](README.md#installation) checks the versioned setup script against the SHA-256 in the command before running it. It downloads the latest stable Arch bundle and checks the signed manifest and the archive digest. Run it as your regular user. It supports a first installation of both packages or an upgrade when both are already installed through pacman. For an app-only or source installation, follow the manual instructions below.
+The [one-line installer](README.md#installation) downloads the latest stable Arch bundle and checks the signed manifest and the archive digest. Run it as your regular user. It supports a first installation of both packages or an upgrade when both are already installed through pacman. For an app-only or source installation, follow the manual instructions below.
 
 If you have already verified and extracted the Arch bundle, run `bash setup.sh --local` in that directory. Use `bash setup.sh --check` to preview compatibility without installing anything.
 
 Setup compares installed app and driver packages separately. It upgrades only older packages and refuses downgrades. For each supported kernel, it checks the DKMS registration and the module version on disk. If a build is missing, setup attempts to repair it and checks again. Verify the results before rebooting. The running kernel keeps the old module until reboot.
 
-### Verify the setup script before running it
+### Quick start
 
-Run this command as your regular user to install or update Control Center and the E20 driver. You need Bash, curl and GNU coreutils. The command checks the SHA-256 of `setup.sh` before running it. After you confirm, setup installs Cosign through pacman if needed and verifies the signed release manifest and archive checksum before extraction.
+Run as your regular user to install or update Control Center and the E20 driver. After you confirm, setup installs Cosign through pacman if needed and checks the signed release manifest and archive checksum before extraction.
 
 ```bash
-bash -c 'set -e; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/s; rmdir $d" EXIT; curl -qfsSL --proto =https https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/setup.sh -o $d/s; echo "d8df16f5865614566eb6d1bd690782eaa1de25af3f88e5755e91e945b6190836  $d/s" | sha256sum -c -; bash $d/s "$@"' xmg
+curl -fsSL https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/main/setup.sh | bash
 ```
 
-For a compatibility preview, append ` --check` to the command. Setup then reads the hardware and kernel information without installing packages. The command still needs a connection for the initial download. To use diagnostics, append ` --diagnose`. Setup selects the latest stable release when installing and verifies its archive before extracting it.
+For a compatibility preview without installation, append ` -s -- --check`. For diagnostics, append ` -s -- --diagnose`. The command runs the initial script directly from GitHub over HTTPS. To verify the installer itself before execution, use the [signed installer](#single-file-installer).
 
 ## Single-file installer
 
@@ -60,10 +60,10 @@ cosign verify-blob --bundle BUILD-PROVENANCE.json.sigstore.json \
 **XMG Hardware Diagnostic Tool 1.0** runs on Linux with Python 3.11 or newer. It does not require the Control Center or the E20 module. Run the command below as a regular user in a writable directory with Bash, curl and GNU coreutils. If Cosign is missing, setup offers to install it through pacman. On systems without pacman, install Cosign 3 before running online diagnostics.
 
 ```bash
-bash -c 'set -e; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/s; rmdir $d" EXIT; curl -qfsSL --proto =https https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/setup.sh -o $d/s; echo "d8df16f5865614566eb6d1bd690782eaa1de25af3f88e5755e91e945b6190836  $d/s" | sha256sum -c -; bash $d/s "$@"' xmg --diagnose
+curl -fsSL https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/main/setup.sh | bash -s -- --diagnose
 ```
 
-The command checks the SHA-256 of the setup script first. Setup uses Cosign to verify the diagnostic manifest signed by the repository’s diagnostics workflow on `main`. It downloads `diagnose.py` from the exact signed commit, checks its SHA-256 and removes the temporary download when the tool exits. If the network is unavailable, an installer with a verified local bundle can use its included copy. A bad signature or checksum stops the online run. The current Arch bundle and single-file installer include Diagnostic Tool 1.0 for offline use. Older downloads keep their original copy. In the source archive, run the included file directly with `python3 -IB diagnose.py` for offline use.
+Setup uses Cosign to verify the diagnostic manifest signed by the repository’s diagnostics workflow on `main`. It downloads `diagnose.py` from the exact signed commit, checks its SHA-256 and removes the temporary download when the tool exits. If the network is unavailable, an installer with a verified local bundle can use its included copy. A bad signature or checksum stops the online run. The current Arch bundle and single-file installer include Diagnostic Tool 1.0 for offline use. Older downloads keep their original copy. In the source archive, run the included file directly with `python3 -IB diagnose.py` for offline use.
 
 From a trusted checkout, use `python3 -IB diagnose.py` to run the local file. Use `--version` to check the tool version, `--mode basic`, `--mode advanced` or `--mode extended` to skip the first menu, or `--inventory-only` for an unattended Basic report without sudo or a browser. Use `--output DIRECTORY` to choose an existing parent directory.
 

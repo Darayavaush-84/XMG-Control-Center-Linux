@@ -262,44 +262,24 @@ class SetupTests(unittest.TestCase):
         self.assertIn("sudo pacman -U ./xmg-e20-dkms-0.7.5-1-x86_64.pkg.tar.zst\n", calls)
         self.assertNotIn("sudo pacman -U ./xmg-neo", calls)
 
-    def test_published_command_validates_before_running(self):
-        commands = [s for s in (ROOT / "INSTALL.md").read_text().splitlines() if s.startswith("bash -c '")]
-        command, diagnostic = commands
-        self.assertEqual(diagnostic, command + " --diagnose")
-        self.assertIn(hashlib.sha256((ROOT / "setup.sh").read_bytes()).hexdigest(), command)
-        self.assertIn("/releases/download/v0.7.5/", command)
-        self.assertNotIn("cosign", command)
-        self.assertNotIn("sigstore.json", command)
-        self.assertIn("--proto =https", command)
-        self.assertNotIn("| bash", command)
-        for text in ((ROOT / name).read_text() for name in ("INSTALL.md", "README.md")):
-            self.assertNotRegex(text, r"curl .+\|\s*bash")
-            if (ROOT / "GUIDE.md").is_file():
-                self.assertIn(command + "\n", text)
-                self.assertIn(diagnostic + "\n", text)
-        (self.bin / "rmdir").symlink_to(shutil.which("rmdir"))
-        self.fake("bash", 'echo "approved $2"')
+    def test_published_commands_use_the_same_setup_and_forward_options(self):
+        command = "curl -fsSL https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/main/setup.sh | bash"
+        diagnostic = command + " -s -- --diagnose"
+        for name in (["INSTALL.md", "README.md"] if (ROOT / "GUIDE.md").is_file() else ["INSTALL.md"]):
+            doc = (ROOT / name).read_text()
+            self.assertIn(command + "\n", doc)
+            self.assertIn(diagnostic + "\n", doc)
+            self.assertIn(" -s -- --check", doc)
         (self.bin / "cosign").unlink()
-        self.fake("curl", """
-        cat "$PAYLOAD" > "${!#}"
-        exit "$DOWNLOAD" """)
-        for script, download, suffix, ok in (
-                (ROOT / "setup.sh", "0", "", True),
-                (ROOT / "setup.sh", "0", " --diagnose", True),
-                (ROOT / "setup.sh", "0", " --check", True),
-                (ROOT / "setup.sh", "7", "", False),
-                (self.script, "0", "", False)):
-            with self.subTest(script=script, download=download, suffix=suffix):
-                line = command.replace("mktemp -d /tmp/xmg.", f"mktemp -d {self.base}/verified.")
-                result = subprocess.run(["/bin/bash", "-c", line.replace("bash -c '", "/bin/bash -c '", 1) + suffix],
-                                        capture_output=True, text=True, timeout=5,
-                                        env={"PATH": str(self.bin), "LOG": str(self.log),
-                                             "PAYLOAD": str(script), "DOWNLOAD": download})
-                self.assertEqual(result.returncode == 0, ok, result.stderr)
-                self.assertEqual("approved" in result.stdout, ok)
-                if ok:
-                    self.assertIn("approved" + suffix, result.stdout)
-                self.assertFalse(list(self.base.glob("verified.*")))
+        (self.bin / "bash").symlink_to("/bin/bash")
+        self.fake("curl", """[[ $2 == */main/setup.sh ]] || exit 1
+        echo 'echo "setup args: $*"' """)
+        for line, args in ((command, ""), (command + " -s -- --check", "--check"), (diagnostic, "--diagnose")):
+            result = subprocess.run(["/bin/bash", "-o", "pipefail", "-c", line],
+                                    cwd=self.base, capture_output=True, text=True, timeout=8,
+                                    env={"PATH": str(self.bin), "LOG": str(self.log)})
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, f"setup args: {args}\n")
 
     def test_install_bootstraps_cosign_before_verifying_the_release(self):
         (self.bin / "cosign").rename(self.base / "pending-cosign")

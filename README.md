@@ -15,15 +15,15 @@ This open-source desktop app brings hardware profiles, cooling, lighting and pow
 
 **Arch Linux and CachyOS · x86_64**
 
-Run this command as your regular user to install or update Control Center and the E20 driver. You need Bash, curl and GNU coreutils. The command checks the SHA-256 of `setup.sh` before running it. After you confirm, setup installs Cosign through pacman if needed and verifies the signed release manifest and archive checksum before extraction.
+Run as your regular user to install or update Control Center and the E20 driver. After you confirm, setup installs Cosign through pacman if needed and checks the signed release manifest and archive checksum before extraction.
 
 ```bash
-bash -c 'set -e; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/s; rmdir $d" EXIT; curl -qfsSL --proto =https https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/setup.sh -o $d/s; echo "d8df16f5865614566eb6d1bd690782eaa1de25af3f88e5755e91e945b6190836  $d/s" | sha256sum -c -; bash $d/s "$@"' xmg
+curl -fsSL https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/main/setup.sh | bash
 ```
 
 Setup checks the <a href="#tested-hardware">laptop and firmware</a> before installing the driver. If they do not match, you can run [hardware diagnostics](INSTALL.md#hardware-diagnostics) instead. On a supported E20, review the package list and enter your password when prompted. Reboot if setup reports that a new module needs to be loaded.
 
-The [verified installer](INSTALL.md#verify-the-setup-script-before-running-it) checks the signed manifest and archive before extraction. Append ` --check` for a preview. For the app alone, see [manual installation](INSTALL.md#verify-the-download).
+This command runs `setup.sh` directly from GitHub over HTTPS. To verify the installer before running it, use the [signed installer](INSTALL.md#single-file-installer). For a preview, append ` -s -- --check`. For the app alone, see [manual installation](INSTALL.md#verify-the-download).
 
 ![Overview in English with the Enthusiast profile, CPU and GPU temperatures, fan speeds and keyboard lighting](docs/images/overview.png)
 
@@ -219,7 +219,7 @@ The more detail you can provide, the easier it is for me to distinguish a repeat
 Run the diagnostic tool without installing Control Center. On Arch Linux and CachyOS, setup offers to install Cosign if needed. On other distributions, install Cosign 3 first.
 
 ```bash
-bash -c 'set -e; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/s; rmdir $d" EXIT; curl -qfsSL --proto =https https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/setup.sh -o $d/s; echo "d8df16f5865614566eb6d1bd690782eaa1de25af3f88e5755e91e945b6190836  $d/s" | sha256sum -c -; bash $d/s "$@"' xmg --diagnose
+curl -fsSL https://raw.githubusercontent.com/Darayavaush-84/XMG-Control-Center-Linux/main/setup.sh | bash -s -- --diagnose
 ```
 
 Press Enter for Advanced. The report includes the tool version and mode. Review it before sharing.
