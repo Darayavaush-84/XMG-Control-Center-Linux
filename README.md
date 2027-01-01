@@ -15,10 +15,10 @@ This open-source desktop app brings hardware profiles, cooling, lighting and pow
 
 **Arch Linux and CachyOS · x86_64**
 
-Use Bash, curl, GNU coreutils and Cosign 3 from trusted packages. On an up-to-date Arch Linux or CachyOS system, install any missing tools with `sudo pacman -S --needed bash curl coreutils cosign`. Then run this command as your regular user to install or update the app and experimental E20 driver. It checks the setup script and its signature before execution.
+Run this command as your regular user to install or update Control Center and the E20 driver. You need Bash, curl and GNU coreutils. The command checks the SHA-256 of `setup.sh` before running it. After you confirm, setup installs Cosign through pacman if needed and verifies the signed release manifest and archive checksum before extraction.
 
 ```bash
-bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.5/$f" -o "$d/$f"; done; echo "d8df16f5865614566eb6d1bd690782eaa1de25af3f88e5755e91e945b6190836  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg
+bash -c 'set -e; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/s; rmdir $d" EXIT; curl -qfsSL --proto =https https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/setup.sh -o $d/s; echo "d8df16f5865614566eb6d1bd690782eaa1de25af3f88e5755e91e945b6190836  $d/s" | sha256sum -c -; bash $d/s "$@"' xmg
 ```
 
 Setup checks the <a href="#tested-hardware">laptop and firmware</a> before installing the driver. If they do not match, you can run [hardware diagnostics](INSTALL.md#hardware-diagnostics) instead. On a supported E20, review the package list and enter your password when prompted. Reboot if setup reports that a new module needs to be loaded.
@@ -123,7 +123,7 @@ For the app alone, omit `--driver` from both commands. For a build and tests wit
 
 ## Updating
 
-**Getting 0.7.5-3**. With both packages installed, use the updated [one-line command](#installation) or the new [signed installer](INSTALL.md#single-file-installer) for this upgrade. The original 0.7.5 app sees the same tag as current. Earlier updaters expect matching package versions. The driver package stays at `0.7.5-1`. For the app alone, use the [manual upgrade instructions](INSTALL.md#upgrading).
+**Getting 0.7.5-4**. With both packages installed, use the updated [one-line command](#installation) or the new [signed installer](INSTALL.md#single-file-installer) for this upgrade. The original 0.7.5 app sees the same tag as current. Earlier updaters expect matching package versions. The driver package stays at `0.7.5-1`. For the app alone, use the [manual upgrade instructions](INSTALL.md#upgrading).
 
 **Settings → General → Updates** checks GitHub daily, including while the app runs in the tray. You can turn automatic checks off or select **Check now**. The app verifies the signature against the exact release tag and workflow. For pacman installations, choose **Install update** and approve the administrator prompt. A small dialog shows the current step in your language. Installed packages are updated independently, so app updates skip an up-to-date driver and avoid a DKMS rebuild. After a driver upgrade, check DKMS and reboot to load the new module. The app checks the archive digest and removes temporary files afterwards. Manual downloads stay in `~/Downloads`.
 
@@ -216,10 +216,10 @@ It doesn’t install drivers, change hardware settings, record keystrokes or upl
 
 The more detail you can provide, the easier it is for me to distinguish a repeatable response from an unrelated change. For example, a longer recording can reveal a delayed fan response that a single reading would miss. Every guided test is optional. Even an Extended report cannot guarantee support.
 
-With Bash, curl, GNU coreutils and Cosign 3 installed, run the signed diagnostic tool on Linux without installing Control Center.
+Run the diagnostic tool without installing Control Center. On Arch Linux and CachyOS, setup offers to install Cosign if needed. On other distributions, install Cosign 3 first.
 
 ```bash
-bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.5/$f" -o "$d/$f"; done; echo "d8df16f5865614566eb6d1bd690782eaa1de25af3f88e5755e91e945b6190836  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg --diagnose
+bash -c 'set -e; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/s; rmdir $d" EXIT; curl -qfsSL --proto =https https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/setup.sh -o $d/s; echo "d8df16f5865614566eb6d1bd690782eaa1de25af3f88e5755e91e945b6190836  $d/s" | sha256sum -c -; bash $d/s "$@"' xmg --diagnose
 ```
 
 Press Enter for Advanced. The report includes the tool version and mode. Review it before sharing.

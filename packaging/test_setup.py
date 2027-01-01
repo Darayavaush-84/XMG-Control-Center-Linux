@@ -268,8 +268,9 @@ class SetupTests(unittest.TestCase):
         self.assertEqual(diagnostic, command + " --diagnose")
         self.assertIn(hashlib.sha256((ROOT / "setup.sh").read_bytes()).hexdigest(), command)
         self.assertIn("/releases/download/v0.7.5/", command)
-        self.assertIn("installers.yml@refs/heads/main", command)
-        self.assertIn("--certificate-oidc-issuer https://token.actions.githubusercontent.com", command)
+        self.assertNotIn("cosign", command)
+        self.assertNotIn("sigstore.json", command)
+        self.assertIn("--proto =https", command)
         self.assertNotIn("| bash", command)
         for text in ((ROOT / name).read_text() for name in ("INSTALL.md", "README.md")):
             self.assertNotRegex(text, r"curl .+\|\s*bash")
@@ -278,31 +279,46 @@ class SetupTests(unittest.TestCase):
                 self.assertIn(diagnostic + "\n", text)
         (self.bin / "rmdir").symlink_to(shutil.which("rmdir"))
         self.fake("bash", 'echo "approved $2"')
-        self.fake("curl", '''
-        case "$*" in
-            *setup.sh.sigstore.json*) [[ $PROOF == yes ]] || exit 1; echo proof > "${!#}" ;;
-            *) cat "$PAYLOAD" > "${!#}" ;;
-        esac''')
-        self.fake("cosign", '''
-        [[ $1 == verify-blob && $2 == --bundle && -s $3 && -s ${!#} ]] || exit 1
-        [[ $3 == "${!#}.sigstore.json" && $VERIFY == yes ]]''')
-        for script, proof, verify, suffix, ok in (
-                (ROOT / "setup.sh", "yes", "yes", "", True),
-                (ROOT / "setup.sh", "yes", "yes", " --diagnose", True),
-                (ROOT / "setup.sh", "yes", "no", "", False),
-                (ROOT / "setup.sh", "no", "yes", "", False),
-                (self.script, "yes", "yes", "", False)):
-            with self.subTest(script=script, proof=proof, verify=verify, suffix=suffix):
+        (self.bin / "cosign").unlink()
+        self.fake("curl", """
+        cat "$PAYLOAD" > "${!#}"
+        exit "$DOWNLOAD" """)
+        for script, download, suffix, ok in (
+                (ROOT / "setup.sh", "0", "", True),
+                (ROOT / "setup.sh", "0", " --diagnose", True),
+                (ROOT / "setup.sh", "0", " --check", True),
+                (ROOT / "setup.sh", "7", "", False),
+                (self.script, "0", "", False)):
+            with self.subTest(script=script, download=download, suffix=suffix):
                 line = command.replace("mktemp -d /tmp/xmg.", f"mktemp -d {self.base}/verified.")
                 result = subprocess.run(["/bin/bash", "-c", line.replace("bash -c '", "/bin/bash -c '", 1) + suffix],
                                         capture_output=True, text=True, timeout=5,
                                         env={"PATH": str(self.bin), "LOG": str(self.log),
-                                             "PAYLOAD": str(script), "PROOF": proof, "VERIFY": verify})
+                                             "PAYLOAD": str(script), "DOWNLOAD": download})
                 self.assertEqual(result.returncode == 0, ok, result.stderr)
                 self.assertEqual("approved" in result.stdout, ok)
                 if ok:
                     self.assertIn("approved" + suffix, result.stdout)
                 self.assertFalse(list(self.base.glob("verified.*")))
+
+    def test_install_bootstraps_cosign_before_verifying_the_release(self):
+        (self.bin / "cosign").rename(self.base / "pending-cosign")
+        (self.bin / "tar").unlink()
+        self.fake("tar", 'exec /usr/bin/tar "$@"')
+        self.fake("sudo", """
+        [[ $1 == pacman && $2 == -S && $3 == --needed && " $* " == *" cosign "* ]] || exit 1
+        /usr/bin/mv "$BASE/pending-cosign" "$BASE/bin/cosign" """)
+        calls = self.invoke()
+        self.assertLess(calls.index("sudo pacman -S"), calls.index("cosign verify-blob"))
+        self.assertLess(calls.index("cosign verify-blob"), calls.index("tar -xzf"))
+        self.assertNotIn("setup.sh.sigstore.json", calls)
+
+    def test_failed_cosign_install_stops_before_bundle_download(self):
+        (self.bin / "cosign").unlink()
+        self.fake("sudo", "exit 1")
+        calls = self.invoke(success=False)
+        self.assertNotIn("SHA256SUMS", calls)
+        self.assertNotIn("install.sh", calls)
 
     def test_installer_instructions_stop_on_verification_failure(self):
         doc = (ROOT / "INSTALL.md").read_text()

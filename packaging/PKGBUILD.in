@@ -1,6 +1,6 @@
 pkgname=xmg-neo-e20-control-center
 pkgver=@VERSION@
-pkgrel=3
+pkgrel=4
 url='https://github.com/Darayavaush-84/XMG-Control-Center-Linux'
 arch=(x86_64)
 license=('GPL-3.0-only' 'CC-BY-SA-4.0' 'LicenseRef-XMG-Artwork' 'OFL-1.1')
