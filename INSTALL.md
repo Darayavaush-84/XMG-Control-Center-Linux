@@ -201,7 +201,7 @@ xmg-profile-osd --version
 cat /sys/module/xmg_e20/version
 ```
 
-For this release the first two report 0.7.5 and the third reports 0.4.0. The app package is `0.7.5-2`, the DKMS package is `0.7.5-1` and the kernel module is `0.4.0`. These versions change independently. If the third command fails, check `dkms status`, `modinfo xmg_e20` and the kernel log for build or signing errors.
+For this release the first two report 0.7.5 and the third reports 0.4.0. The app package is `0.7.5-3`, the DKMS package is `0.7.5-1` and the kernel module is `0.4.0`. These versions change independently. If the third command fails, check `dkms status`, `modinfo xmg_e20` and the kernel log for build or signing errors.
 
 ## Upgrading
 
@@ -219,14 +219,14 @@ For a pacman installation, verify the new bundle as above. Check which packages 
 
 ```sh
 sha256sum --strict -c packages.sha256 &&
-  sudo pacman -U --needed ./xmg-neo-e20-control-center-0.7.5-2-x86_64.pkg.tar.zst
+  sudo pacman -U --needed ./xmg-neo-e20-control-center-0.7.5-3-x86_64.pkg.tar.zst
 ```
 
 **App and existing driver**, in one transaction. `--needed` skips each package already at the target version.
 
 ```sh
 sha256sum --strict -c packages.sha256 &&
-  sudo pacman -U --needed ./xmg-neo-e20-control-center-0.7.5-2-x86_64.pkg.tar.zst ./xmg-e20-dkms-0.7.5-1-x86_64.pkg.tar.zst
+  sudo pacman -U --needed ./xmg-neo-e20-control-center-0.7.5-3-x86_64.pkg.tar.zst ./xmg-e20-dkms-0.7.5-1-x86_64.pkg.tar.zst
 ```
 
 Sign out and back in to restart the KDE indicator. If you updated the driver, check DKMS and reboot. The AUR package named `xmg-control-center` targets a different laptop. Check the origin of any existing installation before migrating.
@@ -288,7 +288,7 @@ Uninstallation keeps your profiles, lighting choices, update preferences and Lin
 
 From the source archive, `./install.sh --build` builds locally and runs tests without installing. To create release packages on Linux x86_64, use `bash packaging/package.sh` as a regular user with Docker access, Bash, GNU tar, coreutils and Python. The script starts a disposable Arch container pinned by digest. It does not mount host directories. After pacman and Cargo fetch the dependencies, it disconnects the network and runs the build and tests as an unprivileged user. The container is removed at exit. Installation does not require Docker.
 
-The build uses `packaging/PKGBUILD.in` for the app and `packaging/PKGBUILD-dkms.in` for the driver. Keep the driver version and revision unchanged for app-only updates. Bump the driver package when its files or dependencies change. Outputs go to `dist/0.7.5-2/`. For a separate local test run use `XMG_DIST_DIR=/path/to/output bash packaging/package.sh`. Local outputs have checksums. Only the release workflows issue the project signatures.
+The build uses `packaging/PKGBUILD.in` for the app and `packaging/PKGBUILD-dkms.in` for the driver. Keep the driver version and revision unchanged for app-only updates. Bump the driver package when its files or dependencies change. Outputs go to `dist/0.7.5-3/`. For a separate local test run use `XMG_DIST_DIR=/path/to/output bash packaging/package.sh`. Local outputs have checksums. Only the release workflows issue the project signatures.
 
 ### Dependency checks
 

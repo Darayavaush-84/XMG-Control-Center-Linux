@@ -123,7 +123,7 @@ For the app alone, omit `--driver` from both commands. For a build and tests wit
 
 ## Updating
 
-**Getting 0.7.5-2**. With both packages installed, use the updated [one-line command](#installation) or the new [signed installer](INSTALL.md#single-file-installer) for this upgrade. The original 0.7.5 app sees the same tag as current. Earlier updaters expect matching package versions. The driver package stays at `0.7.5-1`. For the app alone, use the [manual upgrade instructions](INSTALL.md#upgrading).
+**Getting 0.7.5-3**. With both packages installed, use the updated [one-line command](#installation) or the new [signed installer](INSTALL.md#single-file-installer) for this upgrade. The original 0.7.5 app sees the same tag as current. Earlier updaters expect matching package versions. The driver package stays at `0.7.5-1`. For the app alone, use the [manual upgrade instructions](INSTALL.md#upgrading).
 
 **Settings → General → Updates** checks GitHub daily, including while the app runs in the tray. You can turn automatic checks off or select **Check now**. The app verifies the signature against the exact release tag and workflow. For pacman installations, choose **Install update** and approve the administrator prompt. A small dialog shows the current step in your language. Installed packages are updated independently, so app updates skip an up-to-date driver and avoid a DKMS rebuild. After a driver upgrade, check DKMS and reboot to load the new module. The app checks the archive digest and removes temporary files afterwards. Manual downloads stay in `~/Downloads`.
 

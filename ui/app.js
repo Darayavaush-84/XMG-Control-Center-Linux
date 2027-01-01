@@ -20,7 +20,7 @@ const renderPage = {
   language: languageView,
   startup: starting,
 };
-const readingFor = { system: 'gpu', diagnostics: 'battery', ec: 'ec', curves: 'ec' };
+const readingFor = { diagnostics: 'battery', ec: 'ec', curves: 'ec' };
 const systemTheme = window.matchMedia('(prefers-color-scheme: light)');
 let toastTimer;
 let inTray = false;

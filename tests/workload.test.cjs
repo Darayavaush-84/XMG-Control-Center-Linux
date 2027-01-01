@@ -191,9 +191,23 @@ test('no thermal duration or driver success invented for missing evidence', () =
   assert.equal(api.throttleTime({ windowMs: 60000, throttleMs: null }), api.t('ui_unavailable'));
   assert.equal(api.throttleTime({ windowMs: 60000, throttleMs: 0 }), '0 ms / 60 s');
   assert.equal(api.gpuDiagnostics({}), '');
-  assert.doesNotMatch(api.gpuDiagnostics({ dynamicBoostSupported: true }), /nvidia-powerd/);
-  api.app.inspected.gpu = { value: { powerdFailed: true } };
-  assert.match(api.gpuDiagnostics({ dynamicBoostSupported: true }), /nvidia-powerd/);
+});
+
+test('NVIDIA capabilities stay neutral even with a cached powerd failure', () => {
+  const { app, t, gpuDiagnostics } = create();
+  app.inspected.gpu = { value: { powerdFailed: true } };
+  assert.equal(gpuDiagnostics(null), '');
+  for (const language of Object.keys(catalogs)) {
+    app.language = language;
+    for (const supported of [true, false]) {
+      const html = gpuDiagnostics({ rtd3: 'disabled', dynamicBoostSupported: supported });
+      assert.match(html, /Runtime D3/);
+      assert.ok(html.includes(t('ui_dynamic_support')));
+      assert.ok(html.includes(t(supported ? 'ui_yes' : 'ui_no')));
+      assert.ok(!html.includes(t('ui_dynamic_error')));
+      assert.doesNotMatch(html, /nvidia-powerd|warning/);
+    }
+  }
 });
 
 test('expanded rules explain both CPU routes and the high-power GPU threshold in all languages', () => {

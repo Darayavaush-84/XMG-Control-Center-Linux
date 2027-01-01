@@ -549,7 +549,6 @@ fn read_controls(q: &Queue) -> Value {
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum Inspection {
-    Gpu,
     Ec,
     Battery,
     Check,
@@ -558,7 +557,6 @@ pub(super) enum Inspection {
 impl Inspection {
     fn read(self) -> Outcome<Value> {
         match self {
-            Self::Gpu => Ok(json!({"powerdFailed": crate::gpu::powerd_failure()})),
             Self::Ec => {
                 let s = Sample::read().map_err(|e| e.label())?;
                 Ok(json!({

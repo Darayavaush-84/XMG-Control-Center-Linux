@@ -316,7 +316,6 @@ const fixture = (() => {
     );
   }
   function inspect(what) {
-    if (what === 'gpu') return { powerdFailed: true };
     if (what === 'check')
       return {
         ready: hw.canTest,

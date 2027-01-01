@@ -260,9 +260,7 @@ function gpuDiagnostics(g) {
     values.push(['Runtime D3', enabledText(g.rtd3 === 'enabled')]);
   if (g?.dynamicBoostSupported != null)
     values.push([t('ui_dynamic_support'), g.dynamicBoostSupported ? t('ui_yes') : t('ui_no')]);
-  const warning =
-    app.inspected.gpu?.value?.powerdFailed === true ? note(t('ui_dynamic_error'), 'warning') : '';
-  return values.length || warning ? section('NVIDIA', panel(details(values)) + warning) : '';
+  return values.length ? section('NVIDIA', panel(details(values))) : '';
 }
 
 function systemView() {

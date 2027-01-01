@@ -106,7 +106,7 @@ The editor keeps an unfinished draft if another session changes the profile list
 
 The CPU thermal sampler runs separately about every 150 ms. **Performance** and **System** show instantaneous values, peaks, thermal events and the time spent throttling in the observed window. CPU package power comes from differences in the energy counter. After a pause or reset it needs two fresh valid readings.
 
-NVIDIA monitoring uses NVML only when the GPU is already active. The app omits readings when the library is missing, power state is uncertain or the GPU is suspended. A power-limit flag alone cannot establish high demand. **System** distinguishes Dynamic Boost support from a reported service initialization failure.
+NVIDIA monitoring uses NVML only when the GPU is already active. The app omits readings when the library is missing, power state is uncertain or the GPU is suspended. A power-limit flag alone cannot establish high demand. **System** shows the Dynamic Boost capability reported by the NVIDIA driver. Use `xmg-control-center --diagnose` to check for a startup error reported by `nvidia-powerd`.
 
 With the window open, the app waits two seconds between controller reads. From driver 0.3.0, each sample combines the profile, RPM readings, trial state and latest release outcome. A change during collection invalidates the sample. With older modules the app compares the state before and after separate reads. Overview temperatures come from system sensors. Hidden windows pause polling while enabled workload switching retains only the readings it needs.
 
