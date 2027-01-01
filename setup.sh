@@ -124,7 +124,7 @@ local_bundle() {
         fail 'Extract the verified Arch bundle before using --local.'
     tag=$tool_tag
     local -a apps=("./$app-${tag#v}-"*-x86_64.pkg.tar.zst)
-    local -a drivers=("./$module-${tag#v}-"*-x86_64.pkg.tar.zst)
+    local -a drivers=("./$module-"*-x86_64.pkg.tar.zst)
     [[ ${#apps[@]} == 1 && ${#drivers[@]} == 1 ]] || fail 'Ambiguous local package versions.'
     local part
     for part in "${apps[0]}" "${drivers[0]}" setup.sh install.sh diagnose.py packaging/layout.py; do
@@ -208,23 +208,25 @@ trap 'exit 143' TERM
 trap 'exit 129' HUP
 
 upgrade() {
-    local pkg file version found current target
+    local pkg file version found current
+    local -A targets=()
     local -a packages=()
     sha256sum --strict -c packages.sha256
     for pkg in "$app" "$module"; do
-        local -a files=("./$pkg-${tag#v}-"*-x86_64.pkg.tar.zst)
-        [[ ${#files[@]} == 1 && -f ${files[0]} ]] || fail 'Missing or ambiguous package.'
+        local -a files=("./$pkg-"*-x86_64.pkg.tar.zst)
+        [[ ${#files[@]} == 1 && -f ${files[0]} && ! -L ${files[0]} ]] || fail 'Missing or ambiguous package.'
         file=${files[0]}
         found=$(pacman -Qp "$file")
         [[ $found == "$pkg "* ]] || fail 'Unexpected package name.'
         version=${found#* }
-        [[ $version == "${tag#v}-"* && ${version##*-} =~ ^[1-9][0-9]*$ ]] || fail 'Unexpected package version.'
-        [[ -z ${target:-} || $version == "$target" ]] || fail 'Mismatched package releases.'
-        target=$version
+        [[ $version =~ ^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})-[1-9][0-9]{0,8}$ &&
+           $file == "./$pkg-$version-x86_64.pkg.tar.zst" ]] || fail 'Unexpected package version.'
+        [[ $pkg != "$app" || ${version%-*} == "${tag#v}" ]] || fail 'Unexpected application version.'
+        targets[$pkg]=$version
         current=$(pacman -Q "$pkg")
         [[ $current == "$pkg "* ]] || fail 'Cannot identify the installed package.'
         current=${current#* }
-        printf '%s  %s -> %s\n' "$pkg" "$current" "$target"
+        printf '%s  %s -> %s\n' "$pkg" "$current" "$version"
         if [[ $pkg == "$app" ]]; then previous_app="$pkg $current"; else previous_module="$pkg $current"; fi
         case $(vercmp "$version" "$current") in
             1) packages+=("$file") ;;
@@ -239,12 +241,12 @@ upgrade() {
         echo 'Packages are current. Checking the driver for every kernel.'
     fi
     for pkg in "$app" "$module"; do
-        [[ $(pacman -Q "$pkg") == "$pkg $target" ]] || fail "Could not confirm $pkg $target."
+        [[ $(pacman -Q "$pkg") == "$pkg ${targets[$pkg]}" ]] || fail "Could not confirm $pkg ${targets[$pkg]}."
     done
 }
 driver_version() {
     # Use the verified payload, not the release number or the loaded module.
-    local files=("./$module-${tag#v}-"*-x86_64.pkg.tar.zst) entry
+    local files=("./$module-"*-x86_64.pkg.tar.zst) entry
     [[ ${#files[@]} == 1 && -f ${files[0]} && ! -L ${files[0]} ]] || fail 'Invalid driver package.'
     entry=$(pacman -Qqlp "${files[0]}" | grep -E '^/usr/src/xmg-e20-[0-9]+\.[0-9]+\.[0-9]+/dkms\.conf$') ||
         fail 'Cannot identify the DKMS module version.'

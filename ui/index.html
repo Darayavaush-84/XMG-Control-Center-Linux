@@ -32,5 +32,12 @@
     </div>
     <div id="toast" role="status" aria-live="polite"></div>
     <dialog id="confirm" aria-describedby="dialogText" aria-labelledby="dialogTitle"></dialog>
+    <dialog id="updateProgress" aria-labelledby="updateTitle" aria-describedby="updateStage">
+      <span class="spinner" aria-hidden="true"></span>
+      <div>
+        <h2 id="updateTitle"></h2>
+        <p id="updateStage" role="status" aria-atomic="true"></p>
+      </div>
+    </dialog>
   </body>
 </html>

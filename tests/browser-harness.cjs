@@ -13,7 +13,7 @@ const adapter = `
   window.changes=[];
   window.reads=0;
   window.hardware=null;
-  window.__TAURI__={core:{async invoke(name,args) {
+  window.__TAURI__={core:{Channel: class {}, async invoke(name,args) {
     if(!window.hardware) {
       ${read('tables.js')}
       ${read('fixture.js')}

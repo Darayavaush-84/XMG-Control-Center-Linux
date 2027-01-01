@@ -4,9 +4,11 @@ use super::{queue::Queue, Launch};
 use crate::{config, i18n as tr};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::process::Command;
+use std::io::{BufRead, BufReader};
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use tauri::ipc::Channel;
 
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
 const INTERVAL: u64 = 24 * 3600;
@@ -64,16 +66,53 @@ fn read_record(file: &str) -> String {
         .unwrap_or_default()
 }
 
-fn run(args: &[&str]) -> Value {
-    let output = Command::new("/usr/bin/python3")
+fn read_worker(input: impl BufRead, mut notify: impl FnMut(&str)) -> Option<Value> {
+    let mut result = None;
+    for line in input.lines() {
+        let line = line.ok()?;
+        if let Some(stage) = line.strip_prefix("stage:") {
+            if matches!(
+                stage,
+                "download"
+                    | "verify"
+                    | "authorize"
+                    | "application"
+                    | "packages"
+                    | "driver"
+                    | "boot"
+                    | "validate"
+            ) {
+                notify(stage);
+            }
+        } else {
+            result = serde_json::from_str(&line).ok();
+        }
+    }
+    result
+}
+
+fn run(args: &[&str], progress: Option<&Channel<String>>) -> Value {
+    let failed = || json!({"status":"failed"});
+    let Ok(mut child) = Command::new("/usr/bin/python3")
         .args(["-IBS", "-c", include_str!("../release_check.py"), CURRENT])
         .args(args)
-        .output();
-    output
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| serde_json::from_slice(&o.stdout).ok())
-        .unwrap_or_else(|| json!({"status":"failed"}))
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return failed();
+    };
+    let result = read_worker(BufReader::new(child.stdout.take().unwrap()), |stage| {
+        if let Some(channel) = progress {
+            let _ = channel.send(stage.to_owned());
+        }
+    });
+    if child.wait().is_ok_and(|s| s.success()) {
+        result.unwrap_or_else(failed)
+    } else {
+        failed()
+    }
 }
 
 impl Updates {
@@ -84,7 +123,12 @@ impl Updates {
             "version":state.result["version"],"saved":state.saved,"error":state.error})
     }
 
-    fn perform(&self, action: Action, automatic: bool) -> Result<Value, &'static str> {
+    fn perform(
+        &self,
+        action: Action,
+        automatic: bool,
+        progress: Option<&Channel<String>>,
+    ) -> Result<Value, &'static str> {
         // Background work may only look for releases, regardless of throttling.
         if automatic && action != Action::Check {
             return Err(tr::state_changed());
@@ -99,7 +143,10 @@ impl Updates {
                 .map_err(|_| tr::save_failed())?;
             return Ok(json!({"enabled":on}));
         }
-        if matches!(state.result["status"].as_str(), Some("installed" | "dkms")) {
+        if matches!(
+            state.result["status"].as_str(),
+            Some("installed" | "app_installed" | "dkms")
+        ) {
             drop(state);
             return Ok(self.view());
         }
@@ -134,7 +181,7 @@ impl Updates {
         let mut notify = false;
         match action {
             Action::Check => {
-                let found = run(&["check"]);
+                let found = run(&["check"], None);
                 if matches!(
                     found["status"].as_str(),
                     Some("current" | "missing" | "limited" | "older")
@@ -172,15 +219,18 @@ impl Updates {
                 }
             }
             Action::Install => {
-                let result = run(&[
-                    "install",
-                    version,
-                    release["arch"].as_str().unwrap_or_default(),
-                ]);
+                let result = run(
+                    &[
+                        "install",
+                        version,
+                        release["arch"].as_str().unwrap_or_default(),
+                    ],
+                    progress,
+                );
                 let mut state = self.0.lock().unwrap();
                 state.saved = None;
                 match result["status"].as_str() {
-                    Some(status @ ("installed" | "dkms")) => {
+                    Some(status @ ("installed" | "app_installed" | "dkms")) => {
                         state.result = json!({"status":status, "version":version});
                         let _ = config::save("update-time", b"0");
                     }
@@ -193,7 +243,10 @@ impl Updates {
                 } else {
                     "source"
                 };
-                let result = run(&[kind, version, release[kind].as_str().unwrap_or_default()]);
+                let result = run(
+                    &[kind, version, release[kind].as_str().unwrap_or_default()],
+                    None,
+                );
                 let mut state = self.0.lock().unwrap();
                 if result["status"] == "saved" {
                     state.saved = Some(kind);
@@ -228,7 +281,7 @@ impl Updates {
             .spawn(move || {
                 std::thread::sleep(Duration::from_secs(60));
                 while let Some(updates) = weak.upgrade() {
-                    let _ = updates.perform(Action::Check, true);
+                    let _ = updates.perform(Action::Check, true, None);
                     drop(updates);
                     std::thread::sleep(Duration::from_secs(3600));
                 }
@@ -246,6 +299,7 @@ pub(super) async fn update(
     updates: tauri::State<'_, Arc<Updates>>,
     queue: tauri::State<'_, Arc<Queue>>,
     action: Action,
+    progress: Channel<String>,
 ) -> Result<Value, String> {
     if !launch.writable() {
         return Err(tr::preview_readonly().to_owned());
@@ -254,7 +308,7 @@ pub(super) async fn update(
     let queue = Arc::clone(&queue);
     tauri::async_runtime::spawn_blocking(move || {
         if action != Action::Install {
-            return updates.perform(action, false);
+            return updates.perform(action, false, None);
         }
         let _gate = queue.upgrade_gate.try_lock().map_err(|_| tr::wait())?;
         if queue
@@ -265,7 +319,7 @@ pub(super) async fn update(
         {
             return Err(tr::ui_update_trial());
         }
-        updates.perform(action, false)
+        updates.perform(action, false, Some(&progress))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -275,6 +329,17 @@ pub(super) async fn update(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_known_stages_are_forwarded_and_the_final_result_stays_private() {
+        let worker = b"stage:download\nstage:unexpected text\nstage:driver\nstage:boot\n{\"status\":\"installed\"}\n";
+        let mut stages = Vec::new();
+        let result = read_worker(&worker[..], |stage| stages.push(stage.to_owned())).unwrap();
+        assert_eq!(stages, ["download", "driver", "boot"]);
+        assert_eq!(result, json!({"status":"installed"}));
+        assert!(read_worker(&b"stage:download\n"[..], |_| {}).is_none());
+        assert!(read_worker(&b"invalid\n"[..], |_| {}).is_none());
+    }
+
     #[test]
     fn checks_are_throttled_and_tolerate_clock_changes() {
         assert!(due(100, 0) && due(50, 100) && due(100 + INTERVAL, 100));
@@ -287,9 +352,9 @@ mod tests {
             updates.0.lock().unwrap().result = json!({"status":"available",
                 "version":"9.9.9", "arch":"0".repeat(64), "native":native});
             if !native {
-                assert!(updates.perform(Action::Install, false).is_err());
+                assert!(updates.perform(Action::Install, false, None).is_err());
             }
-            assert!(updates.perform(Action::Install, true).is_err());
+            assert!(updates.perform(Action::Install, true, None).is_err());
         }
         assert!(updates.view().get("arch").is_none());
     }
@@ -298,7 +363,7 @@ mod tests {
         let updates = Updates::default();
         updates.0.lock().unwrap().result = json!({"status":"installed","version":"9.9.9"});
         assert_eq!(
-            updates.perform(Action::Check, false).unwrap()["status"],
+            updates.perform(Action::Check, false, None).unwrap()["status"],
             "installed"
         );
     }
@@ -306,7 +371,7 @@ mod tests {
     fn downloads_require_a_verified_release_in_memory() {
         let updates = Updates::default();
         for action in [Action::Arch, Action::Source, Action::Notes, Action::Install] {
-            assert!(updates.perform(action, false).is_err());
+            assert!(updates.perform(action, false, None).is_err());
         }
         assert!(serde_json::from_str::<Action>(r#"{"url":"file:///tmp/file"}"#).is_err());
     }

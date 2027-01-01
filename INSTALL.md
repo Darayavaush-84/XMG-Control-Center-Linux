@@ -24,7 +24,7 @@ Setup compares installed app and driver packages separately. It upgrades only ol
 Use Bash, curl, GNU coreutils and Cosign 3 from trusted packages. On an up-to-date Arch Linux or CachyOS system, install any missing tools with `sudo pacman -S --needed bash curl coreutils cosign`. Use the following command as a regular user. It downloads the [0.7.5 setup script](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/setup.sh) and its [signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/setup.sh.sigstore.json) into a temporary directory. It checks the SHA-256 pinned in the command and verifies the exact GitHub Actions identity with Cosign **before starting Bash on the downloaded file**. A failed check ends the command. Do not pipe a downloaded script into a shell.
 
 ```bash
-bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.5/$f" -o "$d/$f"; done; echo "409ce0abb76067ac90824aa2849963a2d35ae82d2468645b5c5f5fb806adc89f  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg
+bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.5/$f" -o "$d/$f"; done; echo "d8df16f5865614566eb6d1bd690782eaa1de25af3f88e5755e91e945b6190836  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg
 ```
 
 For a compatibility preview, append ` --check` to the command. Setup then reads the hardware and kernel information without installing packages. The command still needs a connection for the initial download. To use diagnostics, append ` --diagnose`. Setup selects the latest stable release when installing and verifies its archive before extracting it.
@@ -60,7 +60,7 @@ cosign verify-blob --bundle BUILD-PROVENANCE.json.sigstore.json \
 **XMG Hardware Diagnostic Tool 1.0** runs on Linux with Python 3.11 or newer. It does not require the Control Center or the E20 module. With curl, Bash, coreutils and Cosign 3 available, run the following command as a regular user in a writable directory.
 
 ```bash
-bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.5/$f" -o "$d/$f"; done; echo "409ce0abb76067ac90824aa2849963a2d35ae82d2468645b5c5f5fb806adc89f  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg --diagnose
+bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.5/$f" -o "$d/$f"; done; echo "d8df16f5865614566eb6d1bd690782eaa1de25af3f88e5755e91e945b6190836  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg --diagnose
 ```
 
 The command verifies the setup script first. Setup uses Cosign to verify the diagnostic manifest signed by the repository’s diagnostics workflow on `main`. It downloads `diagnose.py` from the exact signed commit, checks its SHA-256 and removes the temporary download when the tool exits. If the network is unavailable, an installer with a verified local bundle can use its included copy. A bad signature or checksum stops the online run. The current Arch bundle and single-file installer include Diagnostic Tool 1.0 for offline use. Older downloads keep their original copy. In the source archive, run the included file directly with `python3 -IB diagnose.py` for offline use.
@@ -201,30 +201,32 @@ xmg-profile-osd --version
 cat /sys/module/xmg_e20/version
 ```
 
-For this release the first two report 0.7.5 and the third reports 0.4.0. The DKMS package version follows the app, while the kernel module has its own version. If the third command fails, check `dkms status`, `modinfo xmg_e20` and the kernel log for build or signing errors.
+For this release the first two report 0.7.5 and the third reports 0.4.0. The app package is `0.7.5-2`, the DKMS package is `0.7.5-1` and the kernel module is `0.4.0`. These versions change independently. If the third command fails, check `dkms status`, `modinfo xmg_e20` and the kernel log for build or signing errors.
 
 ## Upgrading
 
+**Moving to the revised 0.7.5 release**. If you have both packages installed, use the current one-line command or download the new signed [single-file installer](#single-file-installer). The original 0.7.5 app sees the same tag as current. Older updaters expect the app and driver package versions to match. For an app-only installation, use the manual app command below.
+
 For a complete Arch or CachyOS installation, rerun the one-line command or use the signed single-file installer. Save pending edits first. Setup checks the fan trial state and stops the running XMG tray and profile indicator through the current user’s KDE services just before replacing packages. Close any manually started instance if prompted. Setup restarts only the services it stopped once DKMS checks pass and a compatible module is loaded. Reboot after verification to load a newer module. If the loaded version is missing or incompatible, the services stay stopped until the next login. Setup leaves the services alone when both packages are current.
 
-For a pacman installation, open **Settings → General → Updates**. When a newer signed release is available, choose **Install update** and confirm the version. Approve the system authentication prompt. The app checks the archive digest and asks pacman to upgrade only outdated, installed XMG packages. It checks the exact module on disk and the DKMS registration for each kernel. If that check fails, use the matching single-file installer to repair the build before rebooting. It removes its temporary files after completion, cancellation or failure. Wait for any fan trial and recovery to finish before starting. Check the result before restarting the computer.
+For a pacman installation, open **Settings → General → Updates**. When a newer signed release is available, choose **Install update** and confirm the version. Approve the system authentication prompt. The progress dialog shows the current step in your selected language. The app checks the archive digest and asks pacman to upgrade only outdated, installed XMG packages. An up-to-date driver stays installed without a DKMS rebuild. It checks the exact module on disk and the DKMS registration for each kernel. If that check fails, use the matching single-file installer to repair the build before rebooting. It removes its temporary files after completion, cancellation or failure. Wait for any fan trial and recovery to finish before starting. Check the result before restarting the computer.
 
 For a manual upgrade, choose **Quit** in the tray first. Closing the window normally leaves the app running.
 
-For a pacman installation, verify the new bundle as above. Check which packages you have with `pacman -Q xmg-neo-e20-control-center` and `pacman -Q xmg-e20-dkms`. The second package is optional. From the extracted bundle, use the example matching your installation. These filenames apply to 0.7.5-1.
+For a pacman installation, verify the new bundle as above. Check which packages you have with `pacman -Q xmg-neo-e20-control-center` and `pacman -Q xmg-e20-dkms`. The second package is optional. From the extracted bundle, use the example matching your installation. These filenames apply to the revised 0.7.5 bundle. Check for newer local packages first to avoid a downgrade.
 
 **App only**. This preserves an app-only setup. To enable battery profile commands on an earlier installation with the driver, upgrade both packages and reboot.
 
 ```sh
 sha256sum --strict -c packages.sha256 &&
-  sudo pacman -U ./xmg-neo-e20-control-center-0.7.5-1-x86_64.pkg.tar.zst
+  sudo pacman -U --needed ./xmg-neo-e20-control-center-0.7.5-2-x86_64.pkg.tar.zst
 ```
 
-**App and existing driver**, in one transaction.
+**App and existing driver**, in one transaction. `--needed` skips each package already at the target version.
 
 ```sh
 sha256sum --strict -c packages.sha256 &&
-  sudo pacman -U ./xmg-neo-e20-control-center-0.7.5-1-x86_64.pkg.tar.zst ./xmg-e20-dkms-0.7.5-1-x86_64.pkg.tar.zst
+  sudo pacman -U --needed ./xmg-neo-e20-control-center-0.7.5-2-x86_64.pkg.tar.zst ./xmg-e20-dkms-0.7.5-1-x86_64.pkg.tar.zst
 ```
 
 Sign out and back in to restart the KDE indicator. If you updated the driver, check DKMS and reboot. The AUR package named `xmg-control-center` targets a different laptop. Check the origin of any existing installation before migrating.
@@ -286,7 +288,7 @@ Uninstallation keeps your profiles, lighting choices, update preferences and Lin
 
 From the source archive, `./install.sh --build` builds locally and runs tests without installing. To create release packages on Linux x86_64, use `bash packaging/package.sh` as a regular user with Docker access, Bash, GNU tar, coreutils and Python. The script starts a disposable Arch container pinned by digest. It does not mount host directories. After pacman and Cargo fetch the dependencies, it disconnects the network and runs the build and tests as an unprivileged user. The container is removed at exit. Installation does not require Docker.
 
-Outputs go to `dist/0.7.5-1/`. For a separate local test run use `XMG_DIST_DIR=/path/to/output bash packaging/package.sh`. Local outputs have checksums. Only the release workflows issue the project signatures.
+The build uses `packaging/PKGBUILD.in` for the app and `packaging/PKGBUILD-dkms.in` for the driver. Keep the driver version and revision unchanged for app-only updates. Bump the driver package when its files or dependencies change. Outputs go to `dist/0.7.5-2/`. For a separate local test run use `XMG_DIST_DIR=/path/to/output bash packaging/package.sh`. Local outputs have checksums. Only the release workflows issue the project signatures.
 
 ### Dependency checks
 

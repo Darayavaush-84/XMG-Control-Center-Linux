@@ -15,6 +15,7 @@ REPO = "Darayavaush-84/XMG-Control-Center-Linux"
 LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 BASE = "xmg-neo-e20-control-center"
 LIMIT = 128 * 1024 * 1024
+VERSION = r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}"
 
 
 class Failure(Exception):
@@ -22,7 +23,7 @@ class Failure(Exception):
 
 
 def version(text):
-    if not isinstance(text, str) or not re.fullmatch(r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}", text):
+    if not isinstance(text, str) or not re.fullmatch(VERSION, text):
         raise Failure("invalid")
     return tuple(map(int, text.split(".")))
 
@@ -118,11 +119,13 @@ def check(current):
         return v, {k: hashes[n] for k, n in names(v).items()}
 
 
-def verified_archive(current, v, kind, expected, part):
+def verified_archive(current, v, kind, expected, part, *, installing=False):
     if (version(v) <= version(current) or kind not in ("arch", "source")
             or not re.fullmatch("[0-9a-f]{64}", expected)):
         raise Failure("invalid")
     fetch(f"https://github.com/{REPO}/releases/download/v{v}/{names(v)[kind]}", part, LIMIT)
+    if installing:
+        progress("verify")
     with part.open("rb") as stream:
         actual = hashlib.file_digest(stream, "sha256").hexdigest()
     if not hmac.compare_digest(actual, expected):
@@ -191,26 +194,26 @@ def unpack_packages(archive, directory, v, packages):
     # Read regular members into fixed local files. Never execute the downloaded shell scripts.
     folder = names(v)["arch"].removesuffix(".tar.gz")
     paths = {}
-    release = None
+    targets = {}
     with tarfile.open(archive, "r:gz") as bundle:
         for member in bundle:
             for name in packages:
-                prefix = f"{folder}/{name}-{v}-"
+                prefix = f"{folder}/{name}-"
                 if not member.name.startswith(prefix):
                     continue
                 suffix = member.name[len(prefix):]
-                match = re.fullmatch(r"([1-9][0-9]{0,8})-x86_64\.pkg\.tar\.zst", suffix)
+                match = re.fullmatch(rf"({VERSION})-([1-9][0-9]{{0,8}})-x86_64\.pkg\.tar\.zst", suffix)
                 if (not match or not member.isfile() or not 0 < member.size <= LIMIT
-                        or name in paths or release not in (None, match[1])):
+                        or name in paths or (name == BASE and match[1] != v)):
                     raise Failure("invalid")
-                release = match[1]
-                target = directory / f"{name}-{v}-{suffix}"
+                targets[name] = f"{match[1]}-{match[2]}"
+                target = directory / f"{name}-{suffix}"
                 with bundle.extractfile(member) as source, target.open("xb") as dest:
                     shutil.copyfileobj(source, dest)
                 paths[name] = target
     if paths.keys() != packages.keys():
         raise Failure("invalid")
-    return paths, f"{v}-{release}"
+    return paths, targets
 
 
 def package_release(value):
@@ -251,6 +254,41 @@ def modules_ready(expected):
     return True
 
 
+def progress(stage):
+    # Only fixed stage names go to the GUI. A closed window must never stop pacman.
+    try:
+        print("stage:" + stage, flush=True)
+    except OSError:
+        pass
+
+
+def transact(files, driver):
+    # Only the native package transaction is elevated. Never time out or kill pacman.
+    progress("authorize")
+    with subprocess.Popen(["/usr/bin/pkexec", "--disable-internal-agent", PACMAN,
+                           "-U", "--noconfirm", *files], stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as proc:
+        stage = None
+        # Treat hook output as optional hints. Never forward it or use it to decide success.
+        while line := proc.stdout.readline(4096):
+            line = line.lower()
+            if driver and any(token in line for token in (b"initcpio", b"initramfs", b"dracut")):
+                new = "boot"
+            elif driver and stage != "boot" and b"dkms install" in line:
+                new = "driver"
+            elif stage is None:
+                new = "packages" if driver else "application"
+            else:
+                continue
+            if new != stage:
+                progress(new)
+                stage = new
+    if proc.returncode == 126:
+        raise Failure("cancelled")
+    if proc.returncode:
+        raise Failure("failed")
+
+
 def install(current, v, expected):
     if version(v) <= version(current):
         raise Failure("invalid")
@@ -260,33 +298,28 @@ def install(current, v, expected):
     with tempfile.TemporaryDirectory(prefix="xmg-update-", dir="/tmp") as work:
         root = Path(work)
         archive = root / "download"
-        verified_archive(current, v, "arch", expected, archive)
-        paths, target = unpack_packages(archive, root, v, packages)
+        progress("download")
+        verified_archive(current, v, "arch", expected, archive, installing=True)
+        paths, targets = unpack_packages(archive, root, v, packages)
         for name, path in paths.items():
-            if query("-Qp", str(path)) != f"{name} {target}":
+            if query("-Qp", str(path)) != f"{name} {targets[name]}":
                 raise Failure("invalid")
-            if package_release(packages[name]) > package_release(target):
+            if package_release(packages[name]) > package_release(targets[name]):
                 raise Failure("manual")
         module = module_version(paths[DRIVER]) if DRIVER in paths else None
-        upgrades = [name for name in (BASE, DRIVER) if name in paths and packages[name] != target]
+        upgrades = [name for name in packages if packages[name] != targets[name]]
         files = [str(paths[name]) for name in upgrades]
         # Never silently install additional dependencies or switch package families.
         plan = sorted(query("-Up", "--print-format", "%n %v", *files).splitlines())
-        if plan != sorted(f"{name} {target}" for name in upgrades) or installed(current) != packages:
+        if plan != sorted(f"{name} {targets[name]}" for name in upgrades) or installed(current) != packages:
             raise Failure("manual")
-        # Only the native package transaction is elevated. Never time out or kill pacman.
-        result = subprocess.run(["/usr/bin/pkexec", "--disable-internal-agent", PACMAN,
-                                 "-U", "--noconfirm", *files], stdin=subprocess.DEVNULL,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        if result.returncode == 126:
-            raise Failure("cancelled")
-        if result.returncode:
-            raise Failure("failed")
-        if installed(v) != dict.fromkeys(packages, target):
+        transact(files, DRIVER in upgrades)
+        progress("validate")
+        if installed(v) != targets:
             raise Failure("failed")
         if module and not modules_ready(module):
             return "dkms"
-        return "installed"
+        return "installed" if DRIVER in upgrades else "app_installed"
 
 
 def main(args):

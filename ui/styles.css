@@ -1435,6 +1435,25 @@ dialog p {
 dialog::backdrop {
   background: #060a12a8;
 }
+#updateProgress[open] {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: 400px;
+}
+#updateProgress:focus-visible {
+  outline: 2px solid var(--border);
+}
+#updateProgress .spinner {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-width: 3px;
+}
+#updateStage {
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+}
 @media (prefers-reduced-motion: reduce) {
   * {
     animation: none !important;

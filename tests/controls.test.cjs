@@ -354,7 +354,7 @@ test('managed upgrades replace the Arch download and show the result in all eigh
         assert.doesNotMatch(panel(), /ui_update_|undefined|NaN/);
         assert.match(panel(), /update:install/);
       }
-      for (const status of ['installed','dkms']) {
+      for (const status of ['installed','app_installed','dkms']) {
         a.updates = {status};
         assert.doesNotMatch(panel(), /update:install|update:arch|ui_update_/);
         assert.ok(panel().includes(catalogs[a.language].messages['ui_update_' + status]));

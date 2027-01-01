@@ -13,6 +13,8 @@
 
 ### Installation and updates
 
+* Version the Control Center and E20 driver packages independently. App updates skip an up-to-date driver and avoid unnecessary DKMS rebuilds.
+* Show the current update step in a compact dialog with a spinner in all eight supported languages.
 * The one-line and single-file installers now automatically stop running Control Center and KDE profile indicator services before upgrading.
 * Previously active services restart automatically after a successful upgrade when the loaded driver is compatible.
 * Upgrades are blocked during active fan curve tests or recovery.
@@ -32,6 +34,8 @@
 * No kernel module changes. The experimental E20 driver remains at version 0.4.0.
 
 ### Upgrade notes
+
+For the revised 0.7.5 release, use the latest one-line command or download the new signed `xmg-0.7.5.run` if you have both packages installed. Earlier updaters expect matching package versions or see 0.7.5 as current. The app package is now `0.7.5-2`. The driver package stays at `0.7.5-1`. For an app-only installation, follow the [manual upgrade instructions](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/blob/main/INSTALL.md#upgrading).
 
 After upgrading, launch the updated Control Center once before rebooting to migrate your existing keyboard lighting preferences. If the installer automatically restarts Control Center, this happens automatically.
 

@@ -561,7 +561,7 @@ function starting() {
 function updatePanel() {
   const u = app.updates || {};
   const busy = app.updatePending || u.busy;
-  const done = ['installed', 'dkms'].includes(u.status);
+  const done = ['installed', 'app_installed', 'dkms'].includes(u.status);
   const off = !!busy || app.capture;
   const available = u.status === 'available';
   const installing = app.updatePending === 'install' || u.installing;

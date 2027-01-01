@@ -51,6 +51,10 @@ def main(version, tag_commit):
     template = Path("packaging/PKGBUILD.in").read_bytes()
     revision = re.search(rb"^pkgrel=([1-9][0-9]*)$", template, re.M)[1].decode()
     build = f"{version}-{revision}"
+    driver_template = Path("packaging/PKGBUILD-dkms.in").read_text()
+    driver_version = re.search(r"^pkgver=([0-9]+\.[0-9]+\.[0-9]+)$", driver_template, re.M)[1]
+    driver_revision = re.search(r"^pkgrel=([1-9][0-9]*)$", driver_template, re.M)[1]
+    driver_build = f"{driver_version}-{driver_revision}"
     dist = Path("dist") / build
     base = "xmg-neo-e20-control-center"
     name = f"{base}-{version}"
@@ -73,13 +77,16 @@ def main(version, tag_commit):
     payload = contents(files[bundle], bundle.removesuffix(".tar.gz") + "/")
     require(payload["setup.sh"] == files["setup.sh"], "Setup script mismatch")
     inner = []
-    for package in ("xmg-e20-dkms", base):
-        filename = f"{package}-{build}-x86_64.pkg.tar.zst"
-        verify_package(payload[filename], {"pkgname": package, "pkgver": build, "arch": "x86_64"})
+    for package, target in (("xmg-e20-dkms", driver_build), (base, build)):
+        filename = f"{package}-{target}-x86_64.pkg.tar.zst"
+        verify_package(payload[filename], {"pkgname": package, "pkgver": target, "arch": "x86_64"})
         inner.append(f"{digest(payload[filename])}  ./{filename}\n")
     for item in ("packaging/layout.py", "setup.sh", "install.sh", "diagnose.py"):
         inner.append(f"{digest(payload[item])}  {item}\n")
-        expected = sources[item].replace(b"@PACKAGE_RELEASE@", build.encode()) if item == "install.sh" else sources[item]
+        expected = sources[item]
+        if item == "install.sh":
+            expected = expected.replace(b"@PACKAGE_RELEASE@", build.encode())
+            expected = expected.replace(b"@DRIVER_RELEASE@", driver_build.encode())
         require(payload[item] == expected, f"Bundle mismatch: {item}")
     require(payload["packages.sha256"] == "".join(inner).encode(), "Unexpected package manifest")
     header = sources["packaging/standalone.in"].replace(b"@VERSION@", version.encode())
@@ -90,6 +97,7 @@ def main(version, tag_commit):
     record = {
         "version": version,
         "package_release": build,
+        "driver_package_release": driver_build,
         "repository": os.environ["GITHUB_REPOSITORY"],
         "tag_commit": tag_commit,
         "packaging_commit": os.environ["GITHUB_SHA"],

@@ -22,7 +22,7 @@ if [[ -f packages.sha256 ]]; then
     arch=1
     release=@PACKAGE_RELEASE@
     app_pkg=./xmg-neo-e20-control-center-$release-x86_64.pkg.tar.zst
-    driver_pkg=./xmg-e20-dkms-$release-x86_64.pkg.tar.zst
+    driver_pkg=./xmg-e20-dkms-@DRIVER_RELEASE@-x86_64.pkg.tar.zst
     sha256sum --strict -c packages.sha256
     for part in "$app_pkg" "$driver_pkg" packaging/layout.py; do
         [[ -f "$part" && ! -L "$part" ]] || fail "Invalid file: $part"

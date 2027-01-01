@@ -20,6 +20,8 @@ done
 base=xmg-neo-e20-control-center
 name=$base-$ver
 release=$ver-$(awk -F= '/^pkgrel=/{print $2; exit}' packaging/PKGBUILD.in)
+driver_release=$(awk -F= '/^pkgver=/{v=$2} /^pkgrel=/{print v "-" $2}' packaging/PKGBUILD-dkms.in)
+[[ $driver_release =~ ^[0-9]+\.[0-9]+\.[0-9]+-[1-9][0-9]*$ ]]
 out="${XMG_DIST_DIR:-$PWD/dist}/$release"
 work=$(mktemp -d /tmp/xmg-build.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
@@ -47,16 +49,19 @@ fi
     { echo 'Use packaging/package.sh without arguments.' >&2; exit 1; }
 mkdir -p "$out"
 hash=$(sha256sum "$work/$name-source.tar.gz" | cut -d' ' -f1)
-sed "s/@VERSION@/$ver/g;s/@SHA256@/$hash/g" packaging/PKGBUILD.in > "$work/PKGBUILD"
+for recipe in PKGBUILD PKGBUILD-dkms; do
+    sed "s/@VERSION@/$ver/g;s/@SHA256@/$hash/g" "packaging/$recipe.in" > "$work/$recipe"
+done
 cp LICENSE THIRD_PARTY.txt GUIDE.md NOTICE INSTALL.md README.md CHANGELOG.md setup.sh diagnose.py "$work/$arch/"
 cp --parents LICENSES/*.txt docs/images/*.png ui/fonts/OFL-*.txt driver/README.md osd/README.md "$work/$arch/"
-sed "s/@PACKAGE_RELEASE@/$release/g" install.sh > "$work/$arch/install.sh"
+sed "s/@PACKAGE_RELEASE@/$release/g;s/@DRIVER_RELEASE@/$driver_release/g" install.sh > "$work/$arch/install.sh"
 chmod 755 "$work/$arch/install.sh"
 cp packaging/layout.py "$work/$arch/packaging/"
 cd "$work"
 export PACKAGER='XMG Control Center <local@localhost.invalid>'
 export PKGDEST=$work BUILDDIR=$work SRCDEST=$work PKGEXT='.pkg.tar.zst'
 makepkg --clean --noconfirm
+makepkg --clean --noconfirm -p PKGBUILD-dkms
 app_pkg="./$base-$release-x86_64.pkg.tar.zst"
 metadata=$(bsdtar -xOf "$app_pkg" .PKGINFO)
 grep -Fxq "pkgname = $base" <<< "$metadata"
@@ -79,7 +84,7 @@ if LC_ALL=C readelf -n osd-check | grep -E 'ISA needed:.*x86-64-v[234]'; then
     exit 1
 fi
 # Only verified packages without the build host inventory enter the bundle.
-for pkg in "$app_pkg" "./xmg-e20-dkms-$release-x86_64.pkg.tar.zst"; do
+for pkg in "$app_pkg" "./xmg-e20-dkms-$driver_release-x86_64.pkg.tar.zst"; do
     python3 -IB "$packaging/package_privacy.py" "$pkg" "$arch/${pkg##*/}"
 done
 (cd "$arch" && sha256sum ./*.pkg.tar.zst packaging/layout.py setup.sh install.sh diagnose.py >packages.sha256)

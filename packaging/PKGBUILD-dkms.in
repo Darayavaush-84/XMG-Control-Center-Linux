@@ -1,0 +1,21 @@
+# Bump this package only when the E20 payload or its dependencies change.
+pkgname=xmg-e20-dkms
+pkgver=0.7.5
+pkgrel=1
+url='https://github.com/Darayavaush-84/XMG-Control-Center-Linux'
+arch=(x86_64)
+pkgdesc='Experimental E20 module 0.4.0 and restricted controls for XMG NEO CML/E20'
+license=('GPL-2.0-only' 'GPL-3.0-only' 'CC-BY-SA-4.0')
+depends=(dkms python polkit systemd bash make)
+optdepends=('linux-headers: headers for the Arch Linux kernel'
+            'clang: for kernels built with Clang' 'llvm: for kernels built with LLVM'
+            'lld: linker for kernels built with LLVM')
+options=(!debug !lto)
+_source=xmg-neo-e20-control-center-@VERSION@
+source=("$_source-source.tar.gz")
+sha256sums=('@SHA256@')
+
+package() {
+    cd "$_source"
+    python3 -IB packaging/layout.py stage driver "$pkgdir"
+}

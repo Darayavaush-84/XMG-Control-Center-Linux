@@ -321,16 +321,58 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(result.returncode == 0, ok, result.stderr)
             self.assertEqual("approved ./xmg-0.7.5.run" in result.stdout, ok)
 
-    def local_fixture(self):
+    def local_fixture(self, app="0.7.5-1", driver="0.7.5-1"):
         self.fake("install.sh", 'exit "${CHECK:-0}"', self.base)
         (self.base / "packaging").mkdir()
         with (self.base / "packages.sha256").open("w") as manifest:
-            for name in ("./xmg-neo-e20-control-center-0.7.5-1-x86_64.pkg.tar.zst",
-                         "./xmg-e20-dkms-0.7.5-1-x86_64.pkg.tar.zst",
+            for name in (f"./xmg-neo-e20-control-center-{app}-x86_64.pkg.tar.zst",
+                         f"./xmg-e20-dkms-{driver}-x86_64.pkg.tar.zst",
                          "packaging/layout.py", "install.sh", "setup.sh", "diagnose.py"):
                 file = self.base / name
                 file.touch()
                 manifest.write(f"{hashlib.sha256(file.read_bytes()).hexdigest()}  {name}\n")
+
+    def split_fixture(self, driver="0.7.5-1"):
+        self.local_fixture("0.7.5-2", driver)
+        self.fake("vercmp", 'if [[ $1 == "$2" ]]; then echo 0; elif [[ $1 > $2 ]]; then echo 1; else echo -1; fi')
+        self.fake("pacman", """
+        case "$1" in
+            -Qq) [[ $2 != xmg-control-center ]] ;;
+            -Qqlp) echo /usr/src/xmg-e20-0.4.0/dkms.conf ;;
+            -Qp) name=${2##*/}; name=${name%-x86_64.pkg.tar.zst}
+                  echo "${name%-*-*} ${name#"${name%-*-*}"-}" ;;
+            -Q) if [[ $2 == xmg-e20-dkms ]]; then
+                    echo "$2 ${DRIVER:-0.7.5-1}"
+                elif grep -q '^sudo pacman -U' "$LOG"; then echo "$2 0.7.5-2"
+                else echo "$2 0.7.5-1"; fi ;;
+            *) exit 2 ;;
+        esac""")
+
+    def test_reissued_application_only_verifies_existing_driver(self):
+        self.split_fixture()
+        log = self.invoke("--local")
+        self.assertIn("sudo pacman -U ./xmg-neo-e20-control-center-0.7.5-2-x86_64.pkg.tar.zst\n", log)
+        self.assertEqual(log.count("sudo pacman -U"), 1)
+        self.assertNotIn("sudo dkms", log)
+        self.assertEqual(log.count("dkms status"), 2)
+        self.assertEqual(log.count("modinfo -k"), 2)
+
+    def test_driver_can_keep_a_different_upstream_version(self):
+        self.split_fixture("0.7.0-1")
+        log = self.invoke("--local", DRIVER="0.7.0-1")
+        self.assertIn("sudo pacman -U ./xmg-neo-e20-control-center-0.7.5-2-x86_64.pkg.tar.zst\n", log)
+        self.assertNotIn("sudo dkms", log)
+
+    def test_newer_local_driver_blocks_both_packages_before_stopping(self):
+        self.split_fixture()
+        log = self.invoke("--local", DRIVER="0.7.5-3", success=False)
+        self.assertNotIn("systemctl", log)
+        self.assertNotIn("sudo pacman -U", log)
+
+    def test_reject_ambiguous_driver_in_local_bundle(self):
+        self.split_fixture()
+        (self.base / "xmg-e20-dkms-0.7.0-1-x86_64.pkg.tar.zst").touch()
+        self.assertNotIn("sudo", self.invoke("--local", success=False))
 
     def test_local_install_uses_embedded_packages(self):
         self.local_fixture()

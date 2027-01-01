@@ -231,9 +231,23 @@ async function inspect(what, follow = false) {
 async function manageUpdate(action) {
   if (app.capture || app.updatePending || app.updates?.busy) return;
   app.updatePending = action;
+  const dialog = action === 'install' ? byId('updateProgress') : null;
   render();
   try {
-    const result = await native.invoke('update', { action });
+    const progress = new native.Channel();
+    if (dialog) {
+      const revision = app.updateRevision;
+      const stage = byId('updateStage');
+      byId('updateTitle').textContent = 'XMG Control Center ' + app.updates.version;
+      stage.textContent = t('ui_update_stage_prepare');
+      dialog.oncancel = (event) => event.preventDefault();
+      dialog.showModal();
+      progress.onmessage = (step) => {
+        if (dialog.open && revision === app.updateRevision)
+          stage.textContent = t('ui_update_stage_' + step);
+      };
+    }
+    const result = await native.invoke('update', { action, progress });
     if (typeof result.enabled === 'boolean') app.config.updateAuto = result.enabled;
     else {
       app.updates = result;
@@ -246,6 +260,7 @@ async function manageUpdate(action) {
   } finally {
     app.updateRevision++;
     app.updatePending = false;
+    if (dialog?.open) dialog.close();
     render();
   }
 }
