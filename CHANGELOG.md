@@ -35,8 +35,6 @@
 
 ### Upgrade notes
 
-For the revised 0.7.5 release, use the latest one-line command or download the new signed `xmg-0.7.5.run` if you have both packages installed. Earlier updaters expect matching package versions or see 0.7.5 as current. The app package is now `0.7.5-2`. The driver package stays at `0.7.5-1`. For an app-only installation, follow the [manual upgrade instructions](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/blob/main/INSTALL.md#upgrading).
-
 After upgrading, launch the updated Control Center once before rebooting to migrate your existing keyboard lighting preferences. If the installer automatically restarts Control Center, this happens automatically.
 
 Pre-login keyboard restoration has been tested on the XMG NEO 15 E20 with both AC and battery power.
