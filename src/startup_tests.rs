@@ -145,7 +145,7 @@ fn early_login_restores_independent_settings_once_and_resumes_at_46s() {
     s.screen.as_mut().unwrap().percent = 20;
     s.lightbar = Some(false);
     s.active = "balanced".into();
-    let mut run = Restore::new(&data.options, false);
+    let mut run = Restore::new(&data.options, false, false);
     let mut writes = Vec::new();
     for sec in 12..=46 {
         let mut now = observed(&s);
@@ -195,7 +195,7 @@ fn login_discards_time_in_suspend_or_an_invalid_uptime_clock() {
 
 #[test]
 fn deadline_is_elapsed_time_not_attempt_count() {
-    let mut run = Restore::new(&saved().options, false);
+    let mut run = Restore::new(&saved().options, false, false);
     assert_eq!(
         run.delay(Duration::from_secs(46)),
         Some(Duration::from_secs(1))
@@ -221,7 +221,7 @@ fn wait_for_consistent_limits_and_do_not_repeat_a_manual_selection() {
     now.estimate = Some(Mode::Enthusiast);
     assert!(matches!(data.plan(Part::Profile, &now), Step::Wait));
     for hardware_key in [true, false] {
-        let mut run = Restore::new(&data.options, false);
+        let mut run = Restore::new(&data.options, false, false);
         let mut initial = observed(&s);
         initial.controller = Controller::Initializing;
         run.observe(&initial);
@@ -254,7 +254,7 @@ fn linux_alone_does_not_depend_on_the_hardware_driver() {
     let mut now = observed(&s);
     now.controller = Controller::Absent;
     now.local_profiles = false;
-    let run = Restore::new(&data.options, false);
+    let run = Restore::new(&data.options, false, false);
     assert!(!run.pending.contains(&Part::Profile));
     assert!(matches!(
         run.step(&data, Part::Linux, &now, false),
@@ -482,7 +482,7 @@ fn login_does_not_replace_a_choice_after_a_missing_or_mismatched_reading() {
         observed(&s).controller,
     ] {
         for next in Mode::ALL {
-            let mut run = Restore::new(&data.options, false);
+            let mut run = Restore::new(&data.options, false, false);
             let mut now = observed(&s);
             now.controller = first;
             now.estimate = None;
@@ -520,7 +520,7 @@ fn xmg_only_restore_yields_to_a_linux_change_and_does_not_hold_other_settings() 
     data.options.linux = false;
     data.xmg = Some(Mode::Overboost);
     let mut s = state();
-    let mut run = Restore::new(&data.options, false);
+    let mut run = Restore::new(&data.options, false, false);
     assert!(run.needs_energy());
     run.observe(&observed(&s));
     s.active = "balanced".into();
@@ -546,7 +546,7 @@ fn late_linux_service_cannot_replace_a_new_physical_choice_after_profile_restore
             writable: true,
         }),
     ] {
-        let mut run = Restore::new(&data.options, false);
+        let mut run = Restore::new(&data.options, false, false);
         run.baseline = Baseline::Ready(Mode::Balanced);
         run.pending = vec![Part::Linux];
         assert!(run.watches_profile());
@@ -686,4 +686,32 @@ fn roundtrip_and_partial_files() {
     assert!(Saved::load(&p).is_err());
     fs::remove_file(p).unwrap();
     fs::remove_dir(dir).unwrap();
+}
+
+#[test]
+fn system_keyboard_is_never_replayed_by_kde_even_when_the_ite_is_dark() {
+    for dry in [false, true] {
+        let options = Options::all(true);
+        let run = Restore::new(&options, dry, true);
+        assert!(!run.pending.contains(&Part::Keyboard));
+        assert!(run.pending.contains(&Part::Bar));
+        assert!(run.pending.contains(&Part::Screen));
+        assert!(Restore::new(&options, dry, false)
+            .pending
+            .contains(&Part::Keyboard));
+    }
+}
+
+#[test]
+fn explicit_turn_on_reuses_only_an_enabled_style_at_the_requested_level() {
+    let mut s = saved();
+    s.keyboard = Some(Keyboard::Uniform([255; 3], 50));
+    s.keyboard_off = true;
+    assert_eq!(s.boot_keyboard(), Some(Keyboard::Level(0)));
+    assert_eq!(s.manual_keyboard(23), Keyboard::Uniform([255; 3], 23));
+    s.options.keyboard = false;
+    assert_eq!(s.manual_keyboard(23), Keyboard::Level(23));
+    s.options.keyboard = true;
+    s.options.enabled = false;
+    assert_eq!(s.manual_keyboard(23), Keyboard::Level(23));
 }

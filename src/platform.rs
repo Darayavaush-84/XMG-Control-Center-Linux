@@ -155,9 +155,8 @@ fn lighting(args: &[&str]) -> Option<Value> {
     assert_eq!(args, ["read"]);
     None
 }
-fn resume_args(last: &crate::keyboard::Keyboard, ac: bool) -> Vec<String> {
+fn style_args(last: &crate::keyboard::Keyboard, operation: &str) -> Vec<String> {
     use crate::keyboard::Keyboard;
-    let operation = if ac { "resume" } else { "resume-battery" };
     let mut args = vec![operation.to_owned(), last.level().to_string()];
     match *last {
         Keyboard::Uniform(rgb, _) => {
@@ -184,7 +183,7 @@ pub(crate) fn restore_dark(last: &crate::keyboard::Keyboard, ac: bool) -> bool {
     if !(1..=50).contains(&last.level()) {
         return false;
     }
-    let args = resume_args(last, ac);
+    let args = style_args(last, if ac { "resume" } else { "resume-battery" });
     lighting(&args.iter().map(String::as_str).collect::<Vec<_>>())
         .is_some_and(|v| v["power"] == true && v["level"] == last.level())
 }
@@ -546,7 +545,11 @@ impl Action {
             ])
             .is_some_and(|v| v["power"] == true && v["level"] == *level && v["mode"] == 51),
             Self::Keys(level) if state.ite_level.is_some() => {
-                lighting(&["level", &level.to_string()])
+                // Only a reset report under the HID lock can select the saved
+                // style. A normal dimmer change keeps the current device mode.
+                let saved = crate::startup::Saved::read().manual_keyboard(*level);
+                let args = style_args(&saved, "manual-level");
+                lighting(&args.iter().map(String::as_str).collect::<Vec<_>>())
                     .is_some_and(|v| v["power"] == true && v["level"] == *level)
             }
             Self::Power(false) if state.ite_level.is_some() => {
@@ -582,11 +585,11 @@ mod tests {
     fn resume_passes_only_the_known_style_and_session_level() {
         use crate::keyboard::Keyboard;
         assert_eq!(
-            resume_args(&Keyboard::Level(31), false),
+            style_args(&Keyboard::Level(31), "resume-battery"),
             ["resume-battery", "31"]
         );
         assert_eq!(
-            resume_args(&Keyboard::Uniform([255; 3], 50), true),
+            style_args(&Keyboard::Uniform([255; 3], 50), "resume"),
             ["resume", "50", "rgb", "255", "255", "255"]
         );
         let wave = Keyboard::Effect {
@@ -597,7 +600,7 @@ mod tests {
             direction: 2,
         };
         assert_eq!(
-            resume_args(&wave, false),
+            style_args(&wave, "resume-battery"),
             ["resume-battery", "18", "effect", "3", "4", "0", "2"]
         );
         for n in [0, 51, 255] {

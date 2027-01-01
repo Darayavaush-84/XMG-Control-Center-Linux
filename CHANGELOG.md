@@ -1,9 +1,41 @@
-## Unreleased
+## XMG Control Center for Linux 0.7.5
 
-### Security
+### Keyboard backlight
 
-* Update serde_json to 1.0.157 and url to 2.5.9 to address four RustSec advisories. Refresh form_urlencoded, serde, serde_core, serde_derive and pin-project-lite to keep the dependency set compatible and avoid withdrawn releases.
-* Check the locked Rust dependencies and the Arch build environment for published security advisories before building installers.
+* Restore saved keyboard lighting before the graphical login screen on the XMG NEO E20.
+* Respect the existing AC and battery lighting preferences independently.
+* Restore the saved colour, effect and brightness while preserving an intentional switch-off.
+* Fix keyboard initialization after a cold boot on the ITE 8291 controller.
+* Fix a misleading command confirmation error when manually turning the keyboard back on after a controller reset.
+* Avoid duplicate keyboard restoration at KDE login.
+* Preserve the firmware idle timeout on battery and existing wake restoration behaviour.
+* App-only installations continue to restore keyboard lighting at login.
+
+### Installation and updates
+
+* The one-line and single-file installers now automatically stop running Control Center and KDE profile indicator services before upgrading.
+* Previously active services restart automatically after a successful upgrade when the loaded driver is compatible.
+* Upgrades are blocked during active fan curve tests or recovery.
+* Running services remain untouched when packages are already up to date.
+* The installer now indicates when a reboot is required to load an updated driver.
+* Restore previously active services if the upgrade is cancelled before any XMG packages are changed.
+
+### Security and packaging
+
+* Update Rust dependencies to address four published RustSec advisories.
+* Add automated security checks for Rust dependencies and the Arch Linux build environment before packaging.
+
+### Other improvements
+
+* Update all eight translations.
+* Update installation instructions, upgrade documentation and the user guide.
+* No kernel module changes. The experimental E20 driver remains at version 0.4.0.
+
+### Upgrade notes
+
+After upgrading, launch the updated Control Center once before rebooting to migrate your existing keyboard lighting preferences. If the installer automatically restarts Control Center, this happens automatically.
+
+Pre-login keyboard restoration has been tested on the XMG NEO 15 E20 with both AC and battery power.
 
 ## XMG Control Center for Linux 0.7.0
 

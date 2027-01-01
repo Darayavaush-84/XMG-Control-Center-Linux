@@ -128,7 +128,12 @@ def main(args):
         CONFIG.unlink(missing_ok=True)
         return 0
     turbo = runpy.run_path(str(ROOT / "e20-turbo"))
-    if args == ["apply"]:
+    if args == ["keyboard"]:
+        turbo["check_machine"]()
+        keyboard = runpy.run_path(str(ROOT / "e20-keyboard"))
+        keyboard["apply"](runpy.run_path(str(ROOT / "ite-lights.py")),
+                          runpy.run_path(str(ROOT / "e20-lightbar")))
+    elif args == ["apply"]:
         restore(turbo, *load(turbo["LEVELS"]))
     elif len(args) == 3 and args[0] == "save":
         save(args[1], args[2], turbo)

@@ -223,7 +223,7 @@ function lightingView() {
     note(hint) +
     note(
       app.controls.login.options.enabled && app.controls.login.options.keyboard
-        ? t('ui_restore_confirmed')
+        ? (app.controls.keyboardBoot ? t('ui_keyboard_boot_hint') : t('ui_restore_confirmed'))
         : '',
     )
   );

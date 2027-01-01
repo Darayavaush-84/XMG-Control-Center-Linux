@@ -1,0 +1,19 @@
+[Unit]
+Description=Restore XMG NEO E20 keyboard lighting before login
+ConditionPathExists=/etc/xmg-e20-keyboard-boot.conf
+ConditionPathExists=/etc/xmg-e20.user
+After=systemd-modules-load.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/xmg-control-center/e20-boot keyboard
+TimeoutStartSec=4s
+TimeoutStopSec=1s
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+PrivateTmp=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictSUIDSGID=yes

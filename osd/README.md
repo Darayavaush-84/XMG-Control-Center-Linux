@@ -1,4 +1,4 @@
-# KDE profile indicator 0.7.0
+# KDE profile indicator 0.7.5
 
 Press the laptop's profile button and Plasma Wayland shows the mode confirmed by the controller for two seconds. If the change turns off automatic profile switching, the overlay also explains the change for four seconds. Turning switching back on in Performance or the tray shows a four-second confirmation. The overlay appears at the top left of the active screen, leaves mouse and keyboard input alone and reserves no desktop space. Automatic workload changes stay silent. The tray follows external changes without opening the window.
 
@@ -15,7 +15,7 @@ xmg-profile-osd --preview manual-Overboost
 xmg-profile-osd --preview auto-on
 ```
 
-After upgrading, sign out of Plasma and back in to restart the indicator and the app. In particular, an indicator left running from 0.3.0 cannot acknowledge the newer protocol. The app cancels a request if an active indicator fails to acknowledge it. When the indicator is absent, explicit selections in the app remain available. Button synchronization and automatic Linux power rules require the indicator.
+The installer restarts previously active KDE services after a verified upgrade with a compatible driver loaded. After a manual package upgrade, sign out of Plasma and back in to restart the indicator and the app. In particular, an indicator left running from 0.3.0 cannot acknowledge the newer protocol. The app cancels a request if an active indicator fails to acknowledge it. When the indicator is absent, explicit selections in the app remain available. Button synchronization and automatic Linux power rules require the indicator.
 
 ## How it detects a profile change
 

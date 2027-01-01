@@ -1,8 +1,8 @@
-# XMG Control Center 0.7.0 user guide
+# XMG Control Center 0.7.5 user guide
 
 [Install or remove](INSTALL.md) · [Hardware compatibility](README.md#tested-hardware) · [Driver reference](driver/README.md) · [KDE indicator](osd/README.md) · [Release notes](CHANGELOG.md)
 
-This guide covers the XMG NEO 15 (E20) on KDE Plasma Wayland. Run the app as your regular user. Dedicated E20 helpers handle privileged requests. Version 0.7.0 ships with experimental kernel module 0.4.0 and can use compatible functions of 0.2.0, 0.2.1, 0.3.0 and 0.3.1.
+This guide covers the XMG NEO 15 (E20) on KDE Plasma Wayland. Run the app as your regular user. Dedicated E20 helpers handle privileged requests. Version 0.7.5 ships with experimental kernel module 0.4.0 and can use compatible functions of 0.2.0, 0.2.1, 0.3.0 and 0.3.1.
 
 ## Getting started
 
@@ -129,7 +129,7 @@ The built-in laptop illustration uses [E20 product photos](https://www.xmg.gg/en
 
 ### RGB keyboard
 
-The tested ITE 8291 reports its effect and level but cannot read back a solid colour. With direct HID control, turning the keyboard off sets brightness to zero and preserves the effect. Turning it on applies your chosen level. At zero, the app suggests the last positive level observed in the session, then the saved login level, then 25 out of 50. If another program shut down the controller, apply a colour or effect to reinitialize it.
+The tested ITE 8291 reports its effect and level but cannot read back a solid colour. With direct HID control, turning the keyboard off sets brightness to zero and preserves the effect. Turning it on applies your chosen level. If the controller still reports its reset state, the app also applies your saved colour or effect when keyboard restoration is enabled. At zero, the app suggests the last positive level observed in the session, then the saved keyboard level, then 25 out of 50. If another program shut down the controller, apply a colour or effect to reinitialize it.
 
 **Keep keyboard backlight on** prevents idle timeout on AC power with automatic fans. If the light is already off, press a key and turn it on. You can still turn it off manually. This option starts disabled, requires administrator approval and applies system-wide even after closing the app or rebooting. On battery the firmware timer applies. If the driver suspends this feature after an error, turn it off and check the driver before enabling it again.
 
@@ -139,15 +139,15 @@ With module 0.3.0, 0.3.1 or 0.4.0 the app can pause the driver's timer checks af
 
 Keep the app running in the tray for wake restoration. The app remembers the last positive brightness and any known colour or effect for this session. If the controller retains its mode and drops the level to zero, the app restores brightness alone. If the ITE 8291 revision 0003 returns the specific dark startup report observed after sleep, the app can also restore the last known style. With no known style it requests brightness alone.
 
-The startup report `88 00 05 05 XX 08 01 00` accepts a brightness byte from `00` to `32` in hexadecimal (0 to 50). All seven other bytes must match. A positive level prevents automatic wake restoration. Level zero still requires a previously lit keyboard and the relevant power option. No report with control byte zero can confirm a write.
+The startup report `88 00 05 05 XX 08 01 00` accepts a brightness byte from `00` to `32` in hexadecimal (0 to 50). All seven other bytes must match. A positive level prevents automatic wake restoration. Level zero still requires a previously lit keyboard and the relevant power option. The boot service also recognizes the exact cold-start report `88 00 05 F0 24 08 01 00` on its first read. The level in this report does not establish that the LEDs are lit. No report with control byte zero can confirm a write.
 
-At session start the device can confirm RGB mode and brightness, but it cannot report the actual colour. The app can reuse a saved login colour only when keyboard restoration at login is enabled, the setting was on, and both the mode and positive brightness match. A saved preference by itself cannot switch on a dark keyboard during wake restoration.
+At session start the device can confirm RGB mode and brightness, but it cannot report the actual colour. The app can reuse a saved colour only when keyboard restoration is enabled, the setting was on, and both the mode and positive brightness match. A saved preference by itself cannot switch on a dark keyboard during wake restoration.
 
 After one minute of inactivity the KDE indicator asks the running app to check whether the keyboard is lit. When activity resumes, the app checks again, including at the lock screen. If the level dropped to zero, it can restore a previously observed positive level. This uses **Restore backlight on battery** when unplugged and **Keep keyboard backlight on** on AC. The app reads no keystrokes. For an idle return it waits up to ten seconds for device access. Keep the indicator running and use the app to turn the light off intentionally. Changes from unrelated tools may be indistinguishable from a timeout.
 
 In one battery test on the E20, the keyboard went dark after about ten minutes without sleep. Pressing Shift at the lock screen restored brightness to 50/50 within about four seconds. In a separate test the keyboard stayed dark after a deliberate switch-off from the tray.
 
-The app waits up to 90 seconds after detecting a wake or power change for USB access to return. It checks power and the keyboard report again before sending a command. It never repeats a write after losing confirmation. The `keyboard-battery` option and login preferences remain separate.
+The app waits up to 90 seconds after detecting a wake or power change for USB access to return. It checks power and the keyboard report again before sending a command. It never repeats a write after losing confirmation. The battery option also controls whether a saved keyboard preset can run before login on battery.
 
 ### Front light bar
 
@@ -236,11 +236,24 @@ Set a system-wide hardware profile, CPU limit or both. Choose **Save startup** a
 
 The `xmg-e20-boot.service` unit reads `/etc/xmg-e20-boot.conf` before login. It applies the CPU limit first and can wait up to 90 seconds for consistent controller and power readings. You can sign in during that wait, so a change can occur after Plasma starts. It keeps an existing non-Balanced mode at initialization and respects a CPU ceiling different from both the original and requested one. The service exits after the attempt. Inspect its log with `journalctl -b -u xmg-e20-boot.service`.
 
-A system setting takes priority over its matching KDE restore entry until you select **Skip**. Screen, lighting and Linux power settings belong to the session. XMG sync can still change the Linux profile in response to a hardware change.
+A system setting takes priority over its matching KDE restore entry until you select **Skip**. Screen, light bar and Linux power settings belong to the session. XMG sync can still change the Linux profile in response to a hardware change.
+
+### Keyboard lighting before login
+
+With the E20 driver installed, enable **Restore settings** and **RGB keyboard** under **Settings → Startup and login**, then save. In **Lighting**, select the power sources you want.
+
+| Power at startup | Required option |
+| --- | --- |
+| AC adapter | Keep keyboard backlight on |
+| Battery | Restore backlight on battery |
+
+Only the registered account can save this system-wide preset. At the next graphical boot, `xmg-e20-keyboard.service` checks the power source and the driver before the login screen. With the relevant option off, lighting stays under firmware control. An explicit off setting remains off when restoration is enabled. The battery idle timer still applies. KDE does not replay the preset, even if the device was unavailable at boot. An app-only installation without the E20 driver retains keyboard restoration at login.
+
+After an upgrade, start the updated app once before rebooting or run `xmg-control-center --sync-keyboard-boot` from the authorized desktop session. This publishes existing settings without changing the current lighting. The service reads only a validated preset in `/etc/xmg-e20-keyboard-boot.conf` and the system account registration. It waits up to 1.5 seconds for device discovery and has a four-second startup timeout independent of CPU and profile restoration. Inspect the result with `journalctl -b -u xmg-e20-keyboard.service`. To stop restoring the keyboard, clear **RGB keyboard** and save.
 
 ## Restore settings at login
 
-In **Settings → Startup and login**, enable **Restore settings**, select the keyboard, light bar, display, XMG profile, Linux profile or CPU ceiling individually and choose **Save login**. The first save records current values. Confirmed app commands update selected items. Save again to capture external changes such as a button press. Previews and temporary fan commands are excluded.
+In **Settings → Startup and login**, enable **Restore settings**, select the keyboard, light bar, display, XMG profile, Linux profile or CPU ceiling individually and save. With the E20 driver, the keyboard selection applies before login as described above. The first save records current values. Confirmed app commands update selected items. Save again to capture external changes such as a button press. Previews and temporary fan commands are excluded.
 
 The keyboard can report effects but cannot read back a solid colour. To save an existing colour, select it and choose **Apply colour** after enabling restoration. The last confirmed style and positive level are stored separately from the off state. Login restoration on battery skips the light bar and XMG profile.
 
@@ -248,11 +261,11 @@ Plasma runs `/etc/xdg/autostart/xmg-control-center-restore.desktop` once without
 
 | Command | Effect |
 | --- | --- |
-| `xmg-control-center --check-restore` | Show the plan without changing settings. |
+| `xmg-control-center --check-restore` | Show the KDE session plan without changing settings. |
 | `xmg-control-center --save-session` | Enable restoration of current values while keeping the Turbo Boost preference. |
-| `xmg-control-center --restore-session` | Apply saved selections. |
+| `xmg-control-center --restore-session` | Apply saved KDE session selections. |
 
-The app checks the keyboard and screen immediately, then retries only pending items for up to 90 seconds. When restoring both profiles, it waits for the hardware mode and CPU limits to agree. Editing saved preferences stops an active restore. A new Linux profile during the wait or a non-Balanced hardware mode after initialization leaves the profile choices untouched.
+The app checks the screen immediately, then retries only pending items for up to 90 seconds. When restoring both profiles, it waits for the hardware mode and CPU limits to agree. Editing saved preferences stops an active restore. A new Linux profile during the wait or a non-Balanced hardware mode after initialization leaves the profile choices untouched.
 
 During the first 90 seconds after boot, a protocol error on AC with 45/135 W limits can indicate controller initialization. Those limits identify no mode. XMG commands wait for valid readings. A persistent error appears as unavailable. Waiting changes no power limits or fan speeds.
 

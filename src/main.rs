@@ -11,6 +11,7 @@ mod effects;
 mod gpu;
 mod i18n;
 mod keyboard;
+mod keyboard_boot;
 mod metrics;
 mod monitor;
 mod pack;
@@ -34,6 +35,17 @@ fn main() {
             std::process::exit(2)
         };
         if !cooling::trace(count) {
+            std::process::exit(1);
+        }
+        return;
+    }
+    if args.len() == 2 && args[1] == "--sync-keyboard-boot" {
+        if !keyboard_boot::system() || !e20::authorized_user() {
+            eprintln!("{}", tr::boot_failed());
+            std::process::exit(1);
+        }
+        if let Err(e) = keyboard_boot::sync() {
+            eprintln!("{e}");
             std::process::exit(1);
         }
         return;

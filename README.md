@@ -18,10 +18,10 @@ This open-source desktop app brings hardware profiles, cooling, lighting and pow
 Use Bash, curl, GNU coreutils and Cosign 3 from trusted packages. On an up-to-date Arch Linux or CachyOS system, install any missing tools with `sudo pacman -S --needed bash curl coreutils cosign`. Then run this command as your regular user to install or update the app and experimental E20 driver. It checks the setup script and its signature before execution.
 
 ```bash
-bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.0/$f" -o "$d/$f"; done; echo "b2df6deb27c7f988df786898039510c26303de1e5c1953f6d4ddceb60438557c  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg
+bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.5/$f" -o "$d/$f"; done; echo "409ce0abb76067ac90824aa2849963a2d35ae82d2468645b5c5f5fb806adc89f  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg
 ```
 
-Setup checks the <a href="#tested-hardware">laptop and firmware</a> before installing the driver. If they do not match, you can run [hardware diagnostics](INSTALL.md#hardware-diagnostics) instead. On a supported E20, review the package list and enter your password when prompted. Reboot after the DKMS checks pass.
+Setup checks the <a href="#tested-hardware">laptop and firmware</a> before installing the driver. If they do not match, you can run [hardware diagnostics](INSTALL.md#hardware-diagnostics) instead. On a supported E20, review the package list and enter your password when prompted. Reboot if setup reports that a new module needs to be loaded.
 
 The [verified installer](INSTALL.md#verify-the-setup-script-before-running-it) checks the signed manifest and archive before extraction. Append ` --check` for a preview. For the app alone, see [manual installation](INSTALL.md#verify-the-download).
 
@@ -37,7 +37,7 @@ The [verified installer](INSTALL.md#verify-the-setup-script-before-running-it) c
 | Let the workload choose a mode | Adjustable CPU and GPU thresholds, timing and manual override |
 | Match Linux power settings to the laptop | Optional XMG sync and separate rules for AC and battery |
 | Save personal profiles | Up to 24 combinations of power settings, CPU frequency cap, display brightness and lighting |
-| Control lighting | Keyboard colours, effects and brightness, an AC keep-awake option, optional restoration after inactivity on battery and a separate front light bar |
+| Control lighting | [Restore the keyboard before login](GUIDE.md#keyboard-lighting-before-login) on AC or battery. Adjust colours, effects and brightness and control the front light bar separately. |
 | Monitor the hardware | Temperatures, fan speeds, thermal throttling, power limits and controller response times |
 | Compare and test fan curves | **Experimental.** One shared five-point Balanced curve for 30 seconds. No independent fan curves. |
 | Restore settings at login and check for updates | Select what to restore. The app verifies signed releases before offering downloads. |
@@ -73,7 +73,7 @@ Other RAM or storage configurations of the same E20 should work if all [driver c
 
 ## Installation options
 
-**Version 0.7.0** · [Single-file installer](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-0.7.0.run) · [Installer signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-0.7.0.run.sigstore.json) · [Installer SHA-256](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-0.7.0.run.sha256) · [Arch bundle](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-neo-e20-control-center-0.7.0-arch-x86_64.tar.gz) · [Source](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-neo-e20-control-center-0.7.0-source.tar.gz) · [SHA256SUMS](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/SHA256SUMS) · [Signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/SHA256SUMS.sigstore.json)
+**Version 0.7.5** · [Single-file installer](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/xmg-0.7.5.run) · [Installer signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/xmg-0.7.5.run.sigstore.json) · [Installer SHA-256](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/xmg-0.7.5.run.sha256) · [Arch bundle](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/xmg-neo-e20-control-center-0.7.5-arch-x86_64.tar.gz) · [Source](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/xmg-neo-e20-control-center-0.7.5-source.tar.gz) · [SHA256SUMS](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/SHA256SUMS) · [Signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/SHA256SUMS.sigstore.json)
 
 The signed manifest covers both archives and PKGBUILD. The full installer and setup script have separate signatures. See [installer verification](INSTALL.md#single-file-installer) and the [signed build record](INSTALL.md#build-record).
 
@@ -125,12 +125,13 @@ For the app alone, omit `--driver` from both commands. For a build and tests wit
 
 **Settings → General → Updates** checks GitHub daily, including while the app runs in the tray. You can turn automatic checks off or select **Check now**. The app verifies the signature against the exact release tag and workflow. For pacman installations, choose **Install update** and approve the administrator prompt. Only installed XMG packages are updated. After a driver upgrade, check DKMS and reboot to load the new module. The app checks the archive digest and removes temporary files afterwards. Manual downloads stay in `~/Downloads`.
 
-* On **Arch or CachyOS**, wait for fan trials to finish, choose **Quit** in the tray and [upgrade the installed packages with pacman](INSTALL.md#upgrading). If both the app and driver are installed through pacman, you can also rerun the <a href="#installation">one-line installer</a>.
+* On **Arch or CachyOS** with both packages installed, save your edits, finish any fan tests and rerun the <a href="#installation">one-line installer</a>. It stops active XMG services in your KDE session before replacing packages and restarts them after verification if the loaded driver is compatible. For a manual upgrade or an app-only installation, [follow the pacman instructions](INSTALL.md#upgrading).
+* To [migrate your keyboard lighting](GUIDE.md#keyboard-lighting-before-login), launch the updated app once before rebooting. An automatic tray restart does this for you.
 * For a **source installation**, use the old version's installer to remove it before installing the new version. Your preferences stay in your home directory.
 
 ## Uninstallation
 
-**Before removing anything**, turn off workload switching, return to automatic fans and Balanced on AC, disable **Keep keyboard backlight on** and any **Before login** settings you enabled, then choose **Quit** in the tray. [Cleanup and recovery instructions](INSTALL.md#removal)
+**Before removing anything**, turn off workload switching, return to automatic fans and Balanced on AC, clear **RGB keyboard** and save, then disable **Keep keyboard backlight on** and any **Before login** settings you enabled, then choose **Quit** in the tray. [Cleanup and recovery instructions](INSTALL.md#removal)
 
 | Installation | Command |
 | :--- | :--- |
@@ -216,7 +217,7 @@ The more detail you can provide, the easier it is for me to distinguish a repeat
 With Bash, curl, GNU coreutils and Cosign 3 installed, run the signed diagnostic tool on Linux without installing Control Center.
 
 ```bash
-bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.0/$f" -o "$d/$f"; done; echo "b2df6deb27c7f988df786898039510c26303de1e5c1953f6d4ddceb60438557c  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg --diagnose
+bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.5/$f" -o "$d/$f"; done; echo "409ce0abb76067ac90824aa2849963a2d35ae82d2468645b5c5f5fb806adc89f  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg --diagnose
 ```
 
 Press Enter for Advanced. The report includes the tool version and mode. Review it before sharing.

@@ -33,7 +33,7 @@ admin() { sudo /usr/bin/python3 -IB packaging/layout.py "$@"; }
 case ${1:-} in
     --remove)
         (( !arch )) || fail 'Use pacman -R for native packages. See INSTALL.md.'
-        [[ ! -e /etc/xmg-e20-boot.conf ]] || fail 'Disable XMG startup before removal. See INSTALL.md.'
+        [[ ! -e /etc/xmg-e20-boot.conf && ! -e /etc/xmg-e20-keyboard-boot.conf ]] || fail 'Disable XMG startup before removal. See INSTALL.md.'
         admin remove
         sudo systemctl daemon-reload
         echo 'Removed. Reboot to unload the module. Personal settings were kept.'
@@ -55,7 +55,7 @@ else
     python3 -c 'import sys; sys.exit(sys.version_info < (3,11))' || fail 'Python 3.11+ required.'
 fi
 conflicts=0
-paths=(/etc/xmg-e20-boot.conf /etc/systemd/system/multi-user.target.wants/xmg-e20-boot.service
+paths=(/etc/xmg-e20-keyboard-boot.conf /etc/xmg-e20-boot.conf /etc/systemd/system/multi-user.target.wants/xmg-e20-boot.service
        "$HOME"/.local/bin/xmg-{control-center,profile-osd}
        "$HOME"/.local/share/applications/xmg-{control-center,profile-osd}.desktop
        "${XDG_CONFIG_HOME:-$HOME/.config}"/autostart/xmg-{control-center-restore,control-center-tray,profile-osd}.desktop

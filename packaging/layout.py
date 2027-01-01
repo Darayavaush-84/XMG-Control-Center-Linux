@@ -28,6 +28,11 @@ ROOT = Path(__file__).resolve().parents[1]
 def payload(driver):
     if not driver:
         return {
+            "/usr/lib/xmg-control-center/e20-keyboard": ("driver/e20_keyboard.py", 0o755),
+            "/usr/lib/xmg-control-center/ite-lights.py": ("src/ite_lights.py", 0o644),
+            "/usr/share/polkit-1/actions/local.xmg.e20.keyboard.policy": ("driver/local.xmg.e20.keyboard.policy", 0o644),
+            "/usr/lib/systemd/system/xmg-e20-keyboard.service": ("packaging/xmg-e20-keyboard.service", 0o644),
+            "/usr/lib/systemd/system/graphical.target.d/xmg-e20-keyboard.conf": ("packaging/xmg-e20-keyboard.conf", 0o644),
             "/usr/lib/xmg-control-center/e20-turbo": ("driver/e20_turbo.py", 0o755),
             "/usr/lib/xmg-control-center/e20-boot": ("driver/e20_boot.py", 0o755),
             "/usr/share/polkit-1/actions/local.xmg.e20.turbo.policy": ("driver/local.xmg.e20.turbo.policy", 0o644),

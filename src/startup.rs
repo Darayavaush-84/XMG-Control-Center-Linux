@@ -229,6 +229,22 @@ impl Saved {
             _ => {}
         }
     }
+    // A deliberate turn-on can reuse the style retained while switched off.
+    pub(crate) fn manual_keyboard(&self, level: u8) -> Keyboard {
+        self.keyboard
+            .clone()
+            .filter(|_| self.options.enabled && self.options.keyboard)
+            .map_or(Keyboard::Level(level), |k| k.with_level(level))
+    }
+    pub(crate) fn boot_keyboard(&self) -> Option<Keyboard> {
+        if !self.options.enabled || !self.options.keyboard {
+            return None;
+        }
+        if self.keyboard_off {
+            return Some(Keyboard::Level(0));
+        }
+        self.keyboard.clone()
+    }
     pub fn uniform(&self) -> Option<[u8; 3]> {
         match self.keyboard {
             Some(Keyboard::Uniform(rgb, _)) if self.options.enabled && self.options.keyboard => {
@@ -428,7 +444,8 @@ pub fn save_current() -> Result<(), &'static str> {
     if saved.missing() {
         return Err(tr::settings_missing());
     }
-    saved.save().map_err(|_| tr::save_failed())
+    saved.save().map_err(|_| tr::save_failed())?;
+    crate::keyboard_boot::sync()
 }
 
 fn describe_action(action: &Action) -> String {
@@ -492,7 +509,7 @@ struct Restore {
 }
 
 impl Restore {
-    fn new(options: &Options, dry: bool) -> Self {
+    fn new(options: &Options, dry: bool, system_keyboard: bool) -> Self {
         let pending = [
             (Part::Turbo, options.turbo),
             (Part::Keyboard, options.keyboard),
@@ -502,6 +519,7 @@ impl Restore {
             (Part::Bar, options.bar),
         ]
         .into_iter()
+        .filter(|(part, _)| !system_keyboard || *part != Part::Keyboard)
         .filter_map(|(part, enabled)| (enabled || dry).then_some(part))
         .collect();
         Self {
@@ -639,7 +657,7 @@ pub fn restore(dry: bool) -> bool {
     }
     let supply = crate::config::Supply::read();
     let started = Instant::now();
-    let mut restore = Restore::new(&saved.options, dry);
+    let mut restore = Restore::new(&saved.options, dry, crate::keyboard_boot::system());
     let mut success = true;
     let mut energy = None;
     if !dry && restore.needs_energy() {

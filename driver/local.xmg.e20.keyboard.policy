@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+  <action id="local.xmg.e20.keyboard">
+    <description>Save XMG E20 keyboard lighting for system startup</description>
+    <description xml:lang="it">Salva la luce della tastiera XMG E20 per l’avvio del sistema</description>
+    <message>Saving keyboard lighting requires the authorized local session</message>
+    <message xml:lang="it">Per salvare la luce della tastiera serve la sessione locale autorizzata</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/xmg-control-center/e20-keyboard</annotate>
+  </action>
+</policyconfig>

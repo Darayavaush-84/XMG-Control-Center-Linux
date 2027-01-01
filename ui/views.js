@@ -428,7 +428,7 @@ function settings() {
         quickLink('startup', t('before_login'), bootText(app.controls.boot), 'laptop') +
           quickLink(
             'startup',
-            t('ui_restore_at_kde_login'),
+            app.controls.keyboardBoot ? t('ui_restore_settings') : t('ui_restore_at_kde_login'),
             enabledText(app.controls.login.options.enabled),
             'settings',
           ),
@@ -482,7 +482,7 @@ function starting() {
     before = t('before_login');
   const active = boot.profile || boot.limit;
   const fields = [
-    ['keyboard', t('ui_rgb_keyboard')],
+    ['keyboard', t('ui_rgb_keyboard') + (c.keyboardBoot ? ' · ' + before : '')],
     ['bar', t('ui_light_bar_on_off_only')],
     ['screen', t('ui_screen_brightness')],
     ['linux', t('linux_profile')],
@@ -525,7 +525,7 @@ function starting() {
       badge(bootText(c.boot)),
     ) +
     section(
-      t('ui_at_kde_login'),
+      c.keyboardBoot ? t('ui_startup_and_login') : t('ui_at_kde_login'),
       c.loginInvalid
         ? note(t('invalid_settings'), 'warning')
         : panel(
@@ -536,6 +536,7 @@ function starting() {
             ) +
               `<div class="checkGrid">${fields
                 .map(([name, label]) => {
+                  const lockedKeyboard = name === 'keyboard' && c.keyboardBoot && !c.keyboardBootOwner;
                   const system = (name === 'xmg' && c.boot.profile) || (name === 'turbo' && c.boot.limit);
                   const value = system
                     ? name === 'turbo'
@@ -544,14 +545,15 @@ function starting() {
                     : opts.enabled && opts[name]
                       ? loginValue(c, name)
                       : '';
-                  return `<label><input type="checkbox" data-field="login.${name}" ${checked(opts[name])} ${disabled(!opts.enabled || blocked() || !!system)}>
-        <span>${label} ${system ? badge(t('ui_system')) : ''}${value ? `<small>${escapeHTML(value)}</small>` : ''}</span></label>`;
+                  return `<label><input type="checkbox" data-field="login.${name}" ${checked(opts[name])} ${disabled(!opts.enabled || blocked() || !!system || lockedKeyboard)}>
+        <span>${label} ${system || lockedKeyboard ? badge(t('ui_system')) : ''}${value ? `<small>${escapeHTML(value)}</small>` : ''}</span></label>`;
                 })
                 .join('')}</div>
     <div class="pad actions">${note(t('ui_login_ac_only'))}
-    ${button('saveLogin', t('ui_save_login'), { primary: true, off: blocked() || (opts.enabled && !hasOption) || (!opts.enabled && !c.login.options.enabled) })}</div>`,
+    ${button('saveLogin', c.keyboardBoot ? t('ui_save') : t('ui_save_login'), { primary: true, off: blocked() || (opts.enabled && !hasOption) || (!opts.enabled && !c.login.options.enabled) })}</div>`,
           ),
     ) +
+    (c.keyboardBoot ? note(t('ui_keyboard_boot_hint')) : '') +
     note(t('ui_keyboard_restore_color'))
   );
 }

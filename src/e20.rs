@@ -572,7 +572,7 @@ fn noninteractive_profile() -> bool {
     )
 }
 
-fn noninteractive(action: &str, path: &str, policy: &[u8]) -> bool {
+pub(crate) fn noninteractive(action: &str, path: &str, policy: &[u8]) -> bool {
     use std::os::unix::fs::MetadataExt;
     let subject = || {
         let pid = std::process::id();

@@ -7,7 +7,7 @@ mod policy;
 mod preferences;
 mod profiles;
 mod queue;
-mod resume;
+pub(crate) mod resume;
 mod scheduler;
 mod screen;
 mod telemetry;

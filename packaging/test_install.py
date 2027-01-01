@@ -42,11 +42,19 @@ class TestInstall(unittest.TestCase):
             license = self.base / f"usr/share/licenses/xmg-control-center/OFL-{family}.txt"
             self.assertTrue(license.is_file())
         self.assertFalse(self.account.exists())
-        for helper in ("e20-boot", "e20-turbo"):
+        for helper in ("e20-boot", "e20-turbo", "e20-keyboard"):
             path = self.base / "usr/lib/xmg-control-center" / helper
             self.assertEqual(path.stat().st_mode & 0o777, 0o755)
         unit = self.base / "usr/lib/systemd/system/xmg-e20-boot.service"
         self.assertIn("Before=display-manager.service", unit.read_text())
+        keyboard = unit.with_name("xmg-e20-keyboard.service")
+        self.assertIn("Before=display-manager.service", keyboard.read_text())
+        self.assertIn("Type=oneshot", keyboard.read_text())
+        self.assertIn("TimeoutStartSec=4s", keyboard.read_text())
+        self.assertIn("Wants=xmg-e20-keyboard.service",
+                      (unit.parent / "graphical.target.d/xmg-e20-keyboard.conf").read_text())
+        self.assertTrue((self.base / "usr/lib/xmg-control-center/ite-lights.py").is_file())
+        self.assertFalse((self.base / "etc/xmg-e20-keyboard-boot.conf").exists())
         self.assertFalse((self.base / "etc/systemd").exists())
         self.assertFalse((self.base / "etc/xmg-e20-boot.conf").exists())
         layout.uninstall()
@@ -82,7 +90,7 @@ class TestInstall(unittest.TestCase):
         self.assertTrue(os.access(helper, os.X_OK))
         self.assertIn(layout.DRIVER_VERSION, helper.read_text())
         policies = sorted(p.name for p in (self.base / "usr/share/polkit-1/actions").glob("*.policy"))
-        self.assertEqual(policies, ["local.xmg.e20.lightbar.policy","local.xmg.e20.profile.policy","local.xmg.e20.turbo.policy"])
+        self.assertEqual(policies, ["local.xmg.e20.keyboard.policy","local.xmg.e20.lightbar.policy","local.xmg.e20.profile.policy","local.xmg.e20.turbo.policy"])
         layout.uninstall()
         self.assertFalse(helper.exists())
         self.assertFalse(self.account.exists())

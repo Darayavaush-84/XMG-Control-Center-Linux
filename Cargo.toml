@@ -1,6 +1,6 @@
 [package]
 name = "xmg-control-center"
-version = "0.7.0"
+version = "0.7.5"
 edition = "2021"
 description = "Hardware profiles, lighting and monitoring for the XMG NEO 15 E20 on Linux"
 license = "GPL-3.0-only"

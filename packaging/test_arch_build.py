@@ -58,7 +58,7 @@ class BuildIsolation(unittest.TestCase):
                    MOUNTS="0", NETWORKS="0", DISCONNECT_RC="0", BUILD_RC="0",
                    ARCH_RC="0", RUST_RC="0", FETCH_RC="0")
         env.update(settings)
-        p = subprocess.run(["bash", SCRIPT, self.source, "0.7.0-1", self.output, *args],
+        p = subprocess.run(["bash", SCRIPT, self.source, "0.7.5-1", self.output, *args],
                            env=env, capture_output=True, text=True, timeout=10)
         self.assertEqual(p.returncode == 0, ok, p.stderr)
         calls = self.log.read_text()

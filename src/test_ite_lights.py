@@ -59,6 +59,51 @@ class KeyboardTest(unittest.TestCase):
                         with self.assertRaises(OSError):
                             lights.validate(report, initial=True)
 
+    def test_cold_start_is_exact_and_boot_only(self):
+        cold = bytes.fromhex("88 00 05 f0 24 08 01 00")
+        with patch.object(lights, "effect", return_value=cold) as read, patch.object(lights, "feature") as send:
+            self.assertEqual(lights.operate(-1, ["boot-read"]), cold)
+            for args in (["read"], ["level", "36"], ["manual-level", "50", "rgb", "255", "255", "255"],
+                         ["resume", "50"], ["off"]):
+                with self.assertRaises(OSError):
+                    lights.operate(-1, args)
+            with self.assertRaises(OSError):
+                lights.validate(cold)
+            for i in (0, 2, 3, 4, 5, 6, 7):
+                for v in range(256):
+                    report = cold[:i] + bytes([v]) + cold[i+1:]
+                    if report in (cold, RAINBOW):
+                        continue
+                    read.return_value = report
+                    with self.assertRaises(OSError):
+                        lights.operate(-1, ["boot-read"])
+            send.assert_not_called()
+
+    def test_manual_level_initializes_saved_style_only_after_reset(self):
+        args = ["manual-level", "50", "rgb", "255", "255", "255"]
+        for initial in (WAKE_DARK, bytes.fromhex("88 00 05 05 32 08 01 00"), STATIC):
+            with (patch.object(lights, "effect", side_effect=[initial, WHITE]),
+                  patch.object(lights, "feature") as feature,
+                  patch.object(lights.os, "write", return_value=65) as rows,
+                  patch.object(lights.time, "sleep")):
+                self.assertEqual(lights.operate(-1, args), WHITE)
+                if initial == STATIC:
+                    feature.assert_called_once_with(-1, 9, 2, 50)
+                    rows.assert_not_called()
+                else:
+                    self.assertEqual(feature.call_args_list[0], call(-1, 8, 2, 51, 0, 50, 0, 0, 0))
+                    self.assertEqual(rows.call_count, 6)
+
+    def test_manual_level_does_not_accept_reset_as_rgb_ack_or_retry(self):
+        rejected = bytes.fromhex("88 00 05 05 32 08 01 00")
+        with (patch.object(lights, "effect", side_effect=[WAKE_DARK, rejected]),
+              patch.object(lights, "feature") as feature,
+              patch.object(lights.os, "write", return_value=65) as rows,
+              patch.object(lights.time, "sleep"), self.assertRaises(OSError)):
+            lights.operate(-1, ["manual-level", "50", "rgb", "255", "255", "255"])
+        self.assertEqual(feature.call_count, 7)
+        self.assertEqual(rows.call_count, 6)
+
     def test_no_startup_level_can_confirm_a_write(self):
         for level in range(51):
             report = RAINBOW[:4] + bytes([level]) + RAINBOW[5:]

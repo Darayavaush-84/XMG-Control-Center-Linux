@@ -4,7 +4,7 @@ set -euo pipefail
 export PATH=/usr/bin:/bin
 repo=Darayavaush-84/XMG-Control-Center-Linux
 url=https://github.com/$repo
-tool_tag=v0.7.0
+tool_tag=v0.7.5
 bundled_driver=0.4.0
 diagnostic_channel=diagnostic-manifest
 app=xmg-neo-e20-control-center
@@ -20,7 +20,6 @@ download() {
 }
 temporary() {
     work=$(mktemp -d /tmp/xmg-setup.XXXXXXXXXX)
-    trap 'rm -rf -- "$work"' EXIT
 }
 diagnostic_online() {
     local base="https://raw.githubusercontent.com/$repo" revision digest signature
@@ -134,6 +133,80 @@ local_bundle() {
     done
     echo 'Using the local Arch bundle. Only continue if you have verified its origin.'
 }
+# Only the two KDE autostart units in the invoking user's session.
+tray_unit='app-xmg\x2dcontrol\x2dcenter\x2dtray@autostart.service'
+osd_unit='app-xmg\x2dprofile\x2dosd@autostart.service'
+module_path=/sys/module/xmg_e20
+wmi_path=/sys/bus/wmi/drivers/xmg-e20
+stopped=()
+verified=no
+previous_app=
+previous_module=
+
+fans_idle() {
+    [[ -d $module_path ]] || return 0
+    local -a nodes=("$wmi_path"/ABBC0F6F-8EA1-11D1-00A0-C90629100000-*/xmg_curve)
+    [[ ${#nodes[@]} == 1 && -r ${nodes[0]} && $(<"${nodes[0]}") == idle ]] ||
+        fail 'Fan trial active, recovering or unavailable. Wait for automatic control and retry.'
+}
+
+stop_components() {
+    local unit
+    fans_idle
+    for unit in "$tray_unit" "$osd_unit"; do
+        if systemctl --user is-active --quiet "$unit"; then
+            systemctl --user stop "$unit" || fail "Could not stop $unit."
+            stopped=("$unit" "${stopped[@]}")
+        fi
+    done
+    # A manually launched instance may outlive both autostart services.
+    while true; do
+        pgrep -u "$EUID" -x 'xmg-control-cen|xmg-profile-osd' >/dev/null || {
+            [[ $? == 1 ]] || fail 'Cannot check for running XMG components.'
+            break
+        }
+        confirm 'XMG is still running. Close it manually, then retry the check?' || exit 0
+    done
+    fans_idle
+}
+
+resume_components() {
+    if [[ $verified != yes ]]; then
+        # A cancelled transaction can safely return to the previous session.
+        if [[ $(pacman -Q "$app") != "$previous_app" || $(pacman -Q "$module") != "$previous_module" ]]; then
+            echo 'Package changes are unverified. Check pacman and DKMS before restarting XMG.' >&2
+            return
+        fi
+    else
+        [[ -r $module_path/version ]] || return
+        local loaded
+        loaded=$(<"$module_path/version")
+        # Only this release's compatibility list is known to this installer.
+        if [[ $loaded != "$expected_driver" ]]; then
+            [[ $tag == "$tool_tag" && $loaded =~ ^0\.(2\.[01]|3\.[01])$ ]] || return
+        fi
+    fi
+    systemctl --user daemon-reload || echo 'Could not reload user services.' >&2
+    local unit
+    for unit in "${stopped[@]}"; do
+        systemctl --user start "$unit" && systemctl --user is-active --quiet "$unit" ||
+            echo "Could not restart $unit. Sign out and back in." >&2
+    done
+}
+
+cleanup() {
+    local result=$?
+    trap - EXIT
+    set +e
+    if ((${#stopped[@]})); then resume_components; fi
+    if [[ -n $work ]]; then rm -rf -- "$work"; fi
+    exit "$result"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+
 upgrade() {
     local pkg file version found current target
     local -a packages=()
@@ -152,6 +225,7 @@ upgrade() {
         [[ $current == "$pkg "* ]] || fail 'Cannot identify the installed package.'
         current=${current#* }
         printf '%s  %s -> %s\n' "$pkg" "$current" "$target"
+        if [[ $pkg == "$app" ]]; then previous_app="$pkg $current"; else previous_module="$pkg $current"; fi
         case $(vercmp "$version" "$current") in
             1) packages+=("$file") ;;
             0) ;;
@@ -159,6 +233,7 @@ upgrade() {
         esac
     done
     if (( ${#packages[@]} )); then
+        stop_components
         sudo pacman -U "${packages[@]}"
     else
         echo 'Packages are current. Checking the driver for every kernel.'
@@ -199,8 +274,8 @@ verify_modules() {
         fi
         echo "Verified xmg-e20/$expected_driver for $kernel"
     done
-    if [[ -r /sys/module/xmg_e20/version ]]; then
-        echo "Running module $(</sys/module/xmg_e20/version) remains loaded until reboot."
+    if [[ -r $module_path/version ]]; then
+        echo "Running module $(<$module_path/version) remains loaded until reboot."
     fi
 }
 main() {
@@ -241,18 +316,16 @@ main() {
         printf 'Setup %s includes E20 module %s.\n' "$tool_tag" "$bundled_driver"
         if [[ $mode == Upgrade ]]; then
             pacman -Q "$app" "$module"
-            if [[ -r /sys/module/xmg_e20/version ]]; then
-                printf 'Running E20 module %s.\n' "$(</sys/module/xmg_e20/version)"
+            if [[ -r $module_path/version ]]; then
+                printf 'Running E20 module %s.\n' "$(<$module_path/version)"
             fi
         fi
         return 0
     fi
     if [[ $mode == Upgrade ]]; then
-        echo 'Finish fan trials and quit the tray before continuing. Settings will be kept.'
-        command -v pgrep >/dev/null || fail 'Install procps-ng to check for a running app.'
-        while pgrep -x xmg-control-cen >/dev/null || pgrep -f '^(/usr/bin/)?xmg-control-center( |$)' >/dev/null; do
-            confirm 'Control Center is running. Choose Quit in the tray, then retry the check?' || return 0
-        done
+        command -v pgrep >/dev/null || fail 'Install procps-ng to check running components.'
+        fans_idle
+        echo 'Save pending edits. Setup will close running KDE XMG services only if packages need upgrading.'
     fi
     if [[ ${1:-} == --local ]]; then
         local_bundle
@@ -282,7 +355,12 @@ main() {
         upgrade
     fi
     verify_modules
-    echo 'DKMS verified. Reboot when ready, then run xmg-control-center --diagnose.'
+    verified=yes
+    if [[ -r $module_path/version && $(<"$module_path/version") == "$expected_driver" ]]; then
+        echo 'DKMS verified. The expected E20 module is already loaded.'
+    else
+        echo 'DKMS verified. Reboot to load the new module, then run xmg-control-center --diagnose.'
+    fi
 }
 if [[ -t 0 || ${1:-} == --check ]]; then
     main "$@"

@@ -258,6 +258,7 @@ fn set_login(options: Options) -> Outcome<&'static str> {
         .map(|r| r.mode);
     saved.configure(options, &state, mode);
     saved.save().map_err(|_| tr::login_save_error())?;
+    crate::keyboard_boot::sync()?;
     if !saved.options.enabled {
         Ok(tr::restore_disabled())
     } else if saved.missing() {
@@ -413,7 +414,9 @@ impl Change {
                 Action::Boot(value)
             }
             Self::KeyboardBattery { enabled } => {
+                let _lock = q.login.lock().map_err(|_| tr::wait())?;
                 super::resume::set_battery(enabled)?;
+                crate::keyboard_boot::sync()?;
                 if enabled {
                     q.light.capture(&State::read_keyboard());
                 }
@@ -495,6 +498,12 @@ impl Change {
                 saved.save().map_err(|_| tr::save_command_error())?;
             }
         }
+        if matches!(
+            action,
+            Action::Keys(_) | Action::Power(_) | Action::Color(..) | Action::Effect { .. }
+        ) {
+            crate::keyboard_boot::sync()?;
+        }
         persisted?;
         Ok(match action {
             Action::Boot(_) => tr::boot_saved(),
@@ -521,6 +530,8 @@ fn read_controls(q: &Queue) -> Value {
         "automatic":q.automatic.view(),"custom":items,"customRevision":revision,"customInvalid":invalid,
         "turbo":state.turbo, "boot":state.boot, "bootSupported":boot_supported(state.turbo),
         "panel":state.screen.map(|s|s.percent),
+        "keyboardBoot":crate::keyboard_boot::system(),
+        "keyboardBootOwner":e20::authorized_user(),
         "keyboard":{"present":state.keyboard,"backend":state.backend, "busy":state.usb_busy,
             "rejected":crate::diagnostics::last_ite_error(),
             "canPower":state.key_power,"canDim":state.key_dim,"max":state.key_max,

@@ -81,6 +81,9 @@ def brightness(fd, level):
 # ITE 8291 rev. 0003. Levels 0 and 36 were observed on the E20.
 # Only the brightness byte may vary, and only on the initial read.
 WAKE_DARK = bytes.fromhex("88 00 05 05 00 08 01 00")
+# Cold power-on on GMxMPxW. 0x24 did not establish that the LEDs were lit.
+# Restrict this exception to the exact initial report in the boot service.
+COLD_START = bytes.fromhex("88 00 05 f0 24 08 01 00")
 
 
 def validate(raw, *, initial=False):
@@ -139,9 +142,10 @@ def effect_packet(mode, level, speed, color, direction):
     return (8, 2, mode, speed, level, color, direction, 0)
 
 
-def resume_args(state, level, style):
-    # A normal zero retains the mode. Reapply a known style only if the
-    # controller still reports the exact reset signature under the HID lock.
+def level_args(state, level, style):
+    # A normal zero retains its mode. Control zero here has passed the
+    # exact initial-report filter. A level-only write can leave it in reset
+    # format even at 50/50, so initialize the known style in one operation.
     if not 1 <= int(level) <= 50:
         raise ValueError("Livello non valido")
     if not style:
@@ -152,12 +156,15 @@ def resume_args(state, level, style):
         command = [*style[:2], level, *style[2:]]
     else:
         raise ValueError("Stile non valido")
-    return command if state == WAKE_DARK else ["level", level]
+    return command if state[1] == 0 else ["level", level]
 
 
 def operate(fd, args):
-    state = validate(effect(fd), initial=True)
-    if args == ["read"]:
+    raw = effect(fd)
+    if args == ["boot-read"] and raw == COLD_START:
+        return raw
+    state = validate(raw, initial=True)
+    if args in (["read"], ["boot-read"]):
         return state
     if len(args) >= 2 and args[0] in ("resume", "resume-battery"):
         if state[1] == 1 or state[4] != 0:
@@ -165,7 +172,14 @@ def operate(fd, args):
         expected = "1" if args[0] == "resume" else "0"
         if Path("/sys/class/power_supply/AC0/online").read_text().strip() != expected:
             return state
-        args = resume_args(state, args[1], args[2:])
+        args = level_args(state, args[1], args[2:])
+    elif len(args) >= 2 and args[0] == "manual-level":
+        args = level_args(state, args[1], args[2:])
+    return apply_checked(fd, state, args)
+
+
+def apply_checked(fd, state, args):
+    # The caller validated this report and still holds the same HID lock.
     if args == ["off"] or (len(args) == 2 and args[0] == "level"):
         level = 0 if args == ["off"] else int(args[1])
         if args[0] == "level" and level == 0:

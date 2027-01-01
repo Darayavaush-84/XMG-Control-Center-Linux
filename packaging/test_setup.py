@@ -37,17 +37,24 @@ class SetupTests(unittest.TestCase):
         self.fake("cosign", 'exit "${VERIFY:-0}"')
         self.fake("dkms", 'echo "xmg-e20/${BUILT:-0.4.0}, $5, x86_64: ${DKMS:-installed}"')
         self.fake("pgrep", "exit 1")
+        self.fake("systemctl", "exit 3")
+        self.driver = self.base / "module"
+        self.driver.mkdir()
+        (self.driver / "version").write_text("0.4.0\n")
+        self.curve = self.base / "wmi/ABBC0F6F-8EA1-11D1-00A0-C90629100000-11/xmg_curve"
+        self.curve.parent.mkdir(parents=True)
+        self.curve.write_text("idle\n")
         self.fake("python3", "exit 0")
         self.fake("curl", '''
         if [[ $* == *url_effective* ]]; then
-            echo "https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/tag/${TAG:-v0.7.0}"
+            echo "https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/tag/${TAG:-v0.7.5}"
         else
             cat "$BASE/${!#}" > "${!#}"
         fi''')
-        folder = self.base / "xmg-neo-e20-control-center-0.7.0-arch-x86_64"
+        folder = self.base / "xmg-neo-e20-control-center-0.7.5-arch-x86_64"
         folder.mkdir()
         (folder / "packages.sha256").touch()
-        (folder / "xmg-e20-dkms-0.7.0-1-x86_64.pkg.tar.zst").touch()
+        (folder / "xmg-e20-dkms-0.7.5-1-x86_64.pkg.tar.zst").touch()
         self.fake("install.sh", 'exit "${CHECK:-0}"', folder)
         self.archive = self.base / (folder.name + ".tar.gz")
         subprocess.run(["tar", "-czf", self.archive.name, folder.name], check=True, cwd=self.base)
@@ -57,6 +64,8 @@ class SetupTests(unittest.TestCase):
         self.script = self.base / "setup.sh"
         self.script.write_text(SCRIPT.replace("PATH=/usr/bin:/bin", f'PATH="{self.bin}"')
                                .replace("/sys/class/dmi/id", str(self.sys))
+                               .replace("/sys/module/xmg_e20", str(self.driver))
+                               .replace("/sys/bus/wmi/drivers/xmg-e20", str(self.base / "wmi"))
                                .replace("/etc/os-release", str(self.base / "os"))
                                .replace("/usr/lib/modules", str(self.base / "kernels"))
                                .replace("/var/lib/xmg-control-center", str(self.base / "var"))
@@ -86,7 +95,7 @@ class SetupTests(unittest.TestCase):
         calls = self.invoke()
         self.assertIn("linux-cachyos-headers", calls)
         self.assertIn("linux-cachyos-lts-headers", calls)
-        self.assertIn("release.yml@refs/tags/v0.7.0", calls)
+        self.assertIn("release.yml@refs/tags/v0.7.5", calls)
         self.assertIn("install.sh --check --driver\ninstall.sh --driver", calls)
         self.assertEqual(calls.count("dkms status"), 2)
         self.assertLess(calls.index("cosign verify-blob"), calls.index("install.sh"))
@@ -119,7 +128,7 @@ class SetupTests(unittest.TestCase):
         self.assertIn("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/diagnose.py", calls)
         self.assertIn("python3 -IB", calls)
         self.assertNotIn("sudo", calls)
-        self.assertNotIn("/v0.7.0/diagnose.py", calls)
+        self.assertNotIn("/v0.7.5/diagnose.py", calls)
 
     def test_tampered_diagnostic(self):
         self.diagnostic_fixture()
@@ -164,7 +173,7 @@ class SetupTests(unittest.TestCase):
         self.assertNotIn("install.sh", self.invoke(success=False))
 
     def test_malformed_release(self):
-        self.assertNotIn("sudo", self.invoke(TAG="v0.7.0/extra", success=False))
+        self.assertNotIn("sudo", self.invoke(TAG="v0.7.5/extra", success=False))
 
     def test_user_declines(self):
         self.assertNotIn("sudo", self.invoke(answers="\n"))
@@ -196,8 +205,8 @@ class SetupTests(unittest.TestCase):
         case "$1" in
             -Qq) [[ $2 != xmg-control-center ]] ;;
             -Qqlp) echo /usr/src/xmg-e20-0.4.0/dkms.conf ;;
-            -Q) echo "$2 0.7.0-1" ;;
-            -Qp) name=${2##*/}; echo "${name%-0.7.0-*} 0.7.0-1" ;;
+            -Q) echo "$2 0.7.5-1" ;;
+            -Qp) name=${2##*/}; echo "${name%-0.7.5-*} 0.7.5-1" ;;
             *) exit 2 ;;
         esac""")
         self.fake("vercmp", "echo 0")
@@ -206,6 +215,7 @@ class SetupTests(unittest.TestCase):
         echo "xmg-e20/0.4.0, $5, x86_64: installed" """)
         calls = self.invoke("--local")
         self.assertNotIn("sudo pacman -U", calls)
+        self.assertNotIn("systemctl", calls)
         self.assertEqual(calls.count("sudo dkms install"), 1)
         self.assertIn("sudo dkms install -m xmg-e20 -v 0.4.0 -k lts", calls)
 
@@ -217,22 +227,22 @@ class SetupTests(unittest.TestCase):
         case "$1" in
             -Qq) [[ $2 != xmg-control-center ]] ;;
             -Qqlp) echo /usr/src/xmg-e20-0.4.0/dkms.conf ;;
-            -Q) if grep -q '^sudo pacman -U ' "$LOG"; then echo "$2 0.7.0-1"; else echo "$2 0.6.3-1"; fi ;;
-            -Qp) name=${2##*/}; echo "${name%-0.7.0-*} 0.7.0-1" ;;
+            -Q) if grep -q '^sudo pacman -U ' "$LOG"; then echo "$2 0.7.5-1"; else echo "$2 0.6.3-1"; fi ;;
+            -Qp) name=${2##*/}; echo "${name%-0.7.5-*} 0.7.5-1" ;;
             *) exit 2 ;;
         esac""")
         self.fake("vercmp", "echo 1")
-        folder = self.base / "xmg-neo-e20-control-center-0.7.0-arch-x86_64"
+        folder = self.base / "xmg-neo-e20-control-center-0.7.5-arch-x86_64"
         with (folder / "packages.sha256").open("w") as manifest:
             for name in ("xmg-neo-e20-control-center", "xmg-e20-dkms"):
-                file = f"{name}-0.7.0-1-x86_64.pkg.tar.zst"
+                file = f"{name}-0.7.5-1-x86_64.pkg.tar.zst"
                 (folder / file).touch()
                 manifest.write(f"{hashlib.sha256(b'').hexdigest()}  ./{file}\n")
         subprocess.run(["tar", "-czf", self.archive.name, folder.name], check=True, cwd=self.base)
         sha = hashlib.sha256(self.archive.read_bytes()).hexdigest()
         (self.base / "SHA256SUMS").write_text(f"{sha}  {self.archive.name}\n")
         calls = self.invoke()
-        self.assertIn("sudo pacman -U ./xmg-neo-e20-control-center-0.7.0-1-x86_64.pkg.tar.zst ./xmg-e20-dkms-0.7.0-1-x86_64.pkg.tar.zst", calls)
+        self.assertIn("sudo pacman -U ./xmg-neo-e20-control-center-0.7.5-1-x86_64.pkg.tar.zst ./xmg-e20-dkms-0.7.5-1-x86_64.pkg.tar.zst", calls)
         self.assertNotIn("install.sh", calls)
 
     def test_driver_only_upgrade_when_the_app_is_current(self):
@@ -243,13 +253,13 @@ class SetupTests(unittest.TestCase):
             -Qqlp) echo /usr/src/xmg-e20-0.4.0/dkms.conf ;;
             -Q) if [[ $2 == xmg-e20-dkms ]] && ! grep -q '^sudo pacman -U' "$LOG"; then
                     echo "$2 0.6.5-4"
-                else echo "$2 0.7.0-1"; fi ;;
-            -Qp) name=${2##*/}; echo "${name%-0.7.0-*} 0.7.0-1" ;;
+                else echo "$2 0.7.5-1"; fi ;;
+            -Qp) name=${2##*/}; echo "${name%-0.7.5-*} 0.7.5-1" ;;
             *) exit 2 ;;
         esac""")
         self.fake("vercmp", 'if [[ $1 == "$2" ]]; then echo 0; else echo 1; fi')
         calls = self.invoke("--local")
-        self.assertIn("sudo pacman -U ./xmg-e20-dkms-0.7.0-1-x86_64.pkg.tar.zst\n", calls)
+        self.assertIn("sudo pacman -U ./xmg-e20-dkms-0.7.5-1-x86_64.pkg.tar.zst\n", calls)
         self.assertNotIn("sudo pacman -U ./xmg-neo", calls)
 
     def test_published_command_validates_before_running(self):
@@ -257,7 +267,7 @@ class SetupTests(unittest.TestCase):
         command, diagnostic = commands
         self.assertEqual(diagnostic, command + " --diagnose")
         self.assertIn(hashlib.sha256((ROOT / "setup.sh").read_bytes()).hexdigest(), command)
-        self.assertIn("/releases/download/v0.7.0/", command)
+        self.assertIn("/releases/download/v0.7.5/", command)
         self.assertIn("installers.yml@refs/heads/main", command)
         self.assertIn("--certificate-oidc-issuer https://token.actions.githubusercontent.com", command)
         self.assertNotIn("| bash", command)
@@ -296,27 +306,27 @@ class SetupTests(unittest.TestCase):
 
     def test_installer_instructions_stop_on_verification_failure(self):
         doc = (ROOT / "INSTALL.md").read_text()
-        start = doc.index("cosign verify-blob --bundle xmg-0.7.0.run.sigstore.json")
+        start = doc.index("cosign verify-blob --bundle xmg-0.7.5.run.sigstore.json")
         snippet = doc[start:doc.index("\n```", start)]
         self.assertIn("installers.yml@refs/heads/main", snippet)
         self.assertIn("--certificate-oidc-issuer https://token.actions.githubusercontent.com", snippet)
         self.fake("bash", 'echo "approved $1"')
         (self.bin / "head").symlink_to(shutil.which("head"))
         template = (ROOT / "packaging/standalone.in").read_bytes()
-        for code, version, ok in (("0", b"0.7.0", True), ("1", b"0.7.0", False), ("0", b"0.6.5", False)):
-            (self.base / "xmg-0.7.0.run").write_bytes(template.replace(b"@VERSION@", version))
+        for code, version, ok in (("0", b"0.7.5", True), ("1", b"0.7.5", False), ("0", b"0.6.5", False)):
+            (self.base / "xmg-0.7.5.run").write_bytes(template.replace(b"@VERSION@", version))
             result = subprocess.run(["/bin/bash", "-c", snippet], cwd=self.base, capture_output=True,
                                     text=True, timeout=5,
                                     env={"PATH": str(self.bin), "LOG": str(self.log), "VERIFY": code})
             self.assertEqual(result.returncode == 0, ok, result.stderr)
-            self.assertEqual("approved ./xmg-0.7.0.run" in result.stdout, ok)
+            self.assertEqual("approved ./xmg-0.7.5.run" in result.stdout, ok)
 
     def local_fixture(self):
         self.fake("install.sh", 'exit "${CHECK:-0}"', self.base)
         (self.base / "packaging").mkdir()
         with (self.base / "packages.sha256").open("w") as manifest:
-            for name in ("./xmg-neo-e20-control-center-0.7.0-1-x86_64.pkg.tar.zst",
-                         "./xmg-e20-dkms-0.7.0-1-x86_64.pkg.tar.zst",
+            for name in ("./xmg-neo-e20-control-center-0.7.5-1-x86_64.pkg.tar.zst",
+                         "./xmg-e20-dkms-0.7.5-1-x86_64.pkg.tar.zst",
                          "packaging/layout.py", "install.sh", "setup.sh", "diagnose.py"):
                 file = self.base / name
                 file.touch()
@@ -339,10 +349,114 @@ class SetupTests(unittest.TestCase):
         self.assertNotIn("sudo", calls)
         self.assertNotIn("curl ", calls)
 
-    def test_retry_running_app(self):
-        self.fake("pacman", '[[ $2 != xmg-control-center ]] || exit 1; echo "$2 0.6.4-1"')
-        self.fake("pgrep", 'if [[ ! -f "$BASE/running" ]]; then echo 1 > "$BASE/running"; exit 0; fi; exit 1')
+    def desktop_upgrade(self, active=("tray", "osd")):
+        self.local_fixture()
         self.fake("vercmp", "echo 1")
-        calls = self.invoke(answers="y\nn\n")
-        self.assertIn("url_effective", calls)
-        self.assertNotIn("sudo", calls)
+        self.fake("pacman", """
+        case "$1" in
+            -Qq) [[ $2 != xmg-control-center ]] ;;
+            -Qqlp) echo /usr/src/xmg-e20-0.4.0/dkms.conf ;;
+            -Q) if [[ -e "$BASE/updated" ]]; then echo "$2 0.7.5-1"; else echo "$2 0.7.0-1"; fi ;;
+            -Qp) name=${2##*/}; echo "${name%-0.7.5-*} 0.7.5-1" ;;
+            *) exit 2 ;;
+        esac""")
+        self.fake("sudo", """
+        if [[ $2 == -U ]]; then
+            [[ -z $CANCEL ]] || exit 1
+            : > "$BASE/updated"
+        fi""")
+        self.fake("systemctl", """
+        [[ $1 == --user ]] || exit 2
+        [[ $2 != daemon-reload ]] || exit 0
+        case "${!#}" in
+            *tray@autostart.service) name=tray ;;
+            *osd@autostart.service) name=osd ;;
+            *) exit 2 ;;
+        esac
+        case "$2" in
+            is-active) [[ -s "$BASE/$name" ]] ;;
+            stop) [[ "$STOP_FAIL" != "$name" ]] || exit 1
+                  : > "$BASE/$name"
+                  if [[ -n $LATE_TRIAL ]]; then echo recovering > "$BASE"/wmi/*/xmg_curve; fi ;;
+            start) echo active > "$BASE/$name" ;;
+            *) exit 2 ;;
+        esac""")
+        for name in active:
+            (self.base / name).write_text("active")
+
+    def test_stop_and_restart_active_services_around_upgrade(self):
+        self.desktop_upgrade()
+        log = self.invoke("--local")
+        stops = [line for line in log.splitlines() if "systemctl --user stop" in line]
+        starts = [line for line in log.splitlines() if "systemctl --user start" in line]
+        self.assertEqual(len(stops), 2)
+        self.assertEqual([x.replace(" stop ", " start ") for x in reversed(stops)], starts)
+        self.assertLess(log.index(stops[-1]), log.index("sudo pacman -U"))
+        self.assertLess(log.rindex("dkms status"), log.index(starts[0]))
+
+    def test_only_active_tray_returns_after_cancellation(self):
+        self.desktop_upgrade(("tray",))
+        log = self.invoke("--local", CANCEL="1", success=False)
+        self.assertEqual(log.count("systemctl --user start"), 1)
+        self.assertIn("tray@autostart.service", log.split("systemctl --user start")[1].splitlines()[0])
+        self.assertFalse((self.base / "osd").exists())
+
+    def test_dont_stop_before_confirmation(self):
+        self.desktop_upgrade()
+        self.assertNotIn("systemctl", self.invoke("--local", answers="n\n"))
+
+    def test_trial_or_unreadable_state_blocks_update(self):
+        self.desktop_upgrade()
+        for value in ("active 10 30 30 40 50 60", "recovering", ""):
+            self.curve.write_text(value)
+            log = self.invoke("--local", success=False)
+            self.assertNotIn("systemctl", log)
+            self.assertNotIn("sudo", log)
+
+    def test_fan_state_rechecked_after_stop(self):
+        self.desktop_upgrade()
+        log = self.invoke("--local", LATE_TRIAL="1", success=False)
+        self.assertNotIn("sudo pacman -U", log)
+        self.assertIn("systemctl --user start", log)
+
+    def test_second_stop_failure_restarts_first(self):
+        self.desktop_upgrade()
+        log = self.invoke("--local", STOP_FAIL="osd", success=False)
+        self.assertNotIn("sudo pacman -U", log)
+        self.assertEqual(log.count("systemctl --user start"), 1)
+
+    def test_dkms_failure_after_update_does_not_restart(self):
+        self.desktop_upgrade()
+        log = self.invoke("--local", DISK="0.3.1", success=False)
+        self.assertIn("sudo pacman -U", log)
+        self.assertNotIn("systemctl --user start", log)
+
+    def test_compatible_older_module_allows_restart(self):
+        self.desktop_upgrade(("osd",))
+        (self.driver / "version").write_text("0.3.1")
+        log = self.invoke("--local")
+        self.assertEqual(log.count("systemctl --user start"), 1)
+        self.assertFalse((self.base / "tray").exists())
+
+    def test_unknown_module_waits_for_reboot(self):
+        self.desktop_upgrade()
+        (self.driver / "version").write_text("0.1.0")
+        log = self.invoke("--local")
+        self.assertIn("sudo pacman -U", log)
+        self.assertNotIn("systemctl --user start", log)
+
+    def test_retry_running_app(self):
+        self.desktop_upgrade(())
+        self.fake("pgrep", 'if [[ ! -f "$BASE/running" ]]; then echo 1 > "$BASE/running"; exit 0; fi; exit 1')
+        log = self.invoke("--local", answers="y\ny\n")
+        self.assertEqual(log.count("pgrep "), 2)
+        self.assertIn("sudo pacman -U", log)
+        self.assertNotIn("systemctl --user stop", log)
+
+
+    def test_process_check_failure_cancels_the_transaction(self):
+        self.desktop_upgrade()
+        self.fake("pgrep", "exit 2")
+        log = self.invoke("--local", success=False)
+        self.assertNotIn("sudo pacman -U", log)
+        self.assertEqual(log.count("systemctl --user start"), 2)

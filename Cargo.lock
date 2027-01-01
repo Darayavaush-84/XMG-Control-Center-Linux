@@ -3935,7 +3935,7 @@ dependencies = [
 
 [[package]]
 name = "xmg-control-center"
-version = "0.7.0"
+version = "0.7.5"
 dependencies = [
  "cairo-rs",
  "gtk",

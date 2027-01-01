@@ -18,7 +18,7 @@ fn decode(raw: Option<&[u8]>) -> Option<bool> {
     }
 }
 
-pub(super) fn battery_setting() -> Option<bool> {
+pub(crate) fn battery_setting() -> Option<bool> {
     decode(config::source(BATTERY_FILE).ok()?.as_deref())
 }
 
@@ -175,6 +175,18 @@ fn plan(last: u8, level: Option<u8>, powered: bool, can_dim: bool) -> Plan {
 }
 
 pub(super) fn watch(queue: Weak<Queue>) {
+    // Migrate existing preferences once the user's tray owns the session.
+    // Only the next boot consumes the preset. No HID writes here.
+    let Some(owner) = queue.upgrade() else { return };
+    let synced = owner
+        .login
+        .lock()
+        .map_err(|_| tr::wait())
+        .and_then(|_lock| crate::keyboard_boot::sync());
+    if let Err(reason) = synced {
+        eprintln!("{}  {reason}", tr::keyboard());
+    }
+    drop(owner);
     let first = Instant::now();
     let mut edges = Edges::default();
     let mut seeded = false;

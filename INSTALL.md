@@ -1,4 +1,4 @@
-# Installing XMG Control Center 0.7.0
+# Installing XMG Control Center 0.7.5
 
 [Quick start](README.md#installation) · [First install](#first-install) · [Upgrade](#upgrading) · [Remove](#removal) · [Personal settings](#personal-settings)
 
@@ -21,33 +21,33 @@ Setup compares installed app and driver packages separately. It upgrades only ol
 
 ### Verify the setup script before running it
 
-Use Bash, curl, GNU coreutils and Cosign 3 from trusted packages. On an up-to-date Arch Linux or CachyOS system, install any missing tools with `sudo pacman -S --needed bash curl coreutils cosign`. Use the following command as a regular user. It downloads the [0.7.0 setup script](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/setup.sh) and its [signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/setup.sh.sigstore.json) into a temporary directory. It checks the SHA-256 pinned in the command and verifies the exact GitHub Actions identity with Cosign **before starting Bash on the downloaded file**. A failed check ends the command. Do not pipe a downloaded script into a shell.
+Use Bash, curl, GNU coreutils and Cosign 3 from trusted packages. On an up-to-date Arch Linux or CachyOS system, install any missing tools with `sudo pacman -S --needed bash curl coreutils cosign`. Use the following command as a regular user. It downloads the [0.7.5 setup script](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/setup.sh) and its [signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/setup.sh.sigstore.json) into a temporary directory. It checks the SHA-256 pinned in the command and verifies the exact GitHub Actions identity with Cosign **before starting Bash on the downloaded file**. A failed check ends the command. Do not pipe a downloaded script into a shell.
 
 ```bash
-bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.0/$f" -o "$d/$f"; done; echo "b2df6deb27c7f988df786898039510c26303de1e5c1953f6d4ddceb60438557c  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg
+bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.5/$f" -o "$d/$f"; done; echo "409ce0abb76067ac90824aa2849963a2d35ae82d2468645b5c5f5fb806adc89f  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg
 ```
 
 For a compatibility preview, append ` --check` to the command. Setup then reads the hardware and kernel information without installing packages. The command still needs a connection for the initial download. To use diagnostics, append ` --diagnose`. Setup selects the latest stable release when installing and verifies its archive before extracting it.
 
 ## Single-file installer
 
-Download [xmg-0.7.0.run](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-0.7.0.run) and [its signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/xmg-0.7.0.run.sigstore.json) together. In their directory, run the following command as a regular user with Cosign 3 installed. Bash starts the installer only after the signature and the version line both pass.
+Download [xmg-0.7.5.run](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/xmg-0.7.5.run) and [its signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/xmg-0.7.5.run.sigstore.json) together. In their directory, run the following command as a regular user with Cosign 3 installed. Bash starts the installer only after the signature and the version line both pass.
 
 ```bash
-cosign verify-blob --bundle xmg-0.7.0.run.sigstore.json \
+cosign verify-blob --bundle xmg-0.7.5.run.sigstore.json \
   --certificate-identity 'https://github.com/Darayavaush-84/XMG-Control-Center-Linux/.github/workflows/installers.yml@refs/heads/main' \
-  --certificate-oidc-issuer https://token.actions.githubusercontent.com xmg-0.7.0.run &&
-  head -n 2 xmg-0.7.0.run | grep -Fxq '# XMG Control Center 0.7.0. Run this file from a trusted source as a regular user.' &&
-  bash ./xmg-0.7.0.run
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com xmg-0.7.5.run &&
+  head -n 2 xmg-0.7.5.run | grep -Fxq '# XMG Control Center 0.7.5. Run this file from a trusted source as a regular user.' &&
+  bash ./xmg-0.7.5.run
 ```
 
-Cosign checks the complete installer, including its shell header and embedded archive. The installer also checks the archive and both package hashes. The separate `.run.sha256` file detects transfer errors. Add `--check` or `--diagnose` to the final Bash command for a preview or diagnostics. On an upgrade, quit the tray first. Pacman may download missing dependencies.
+Cosign checks the complete installer, including its shell header and embedded archive. The installer also checks the archive and both package hashes. The separate `.run.sha256` file detects transfer errors. Add `--check` or `--diagnose` to the final Bash command for a preview or diagnostics. Save pending edits before upgrading. Pacman may download missing dependencies.
 
 For offline use, verify the files while connected and keep the verified copy in a trusted directory. If you move the files to another computer, verify them again there with a trusted Sigstore root. Never run the installer after a failed verification.
 
 ### Build record
 
-For the build details, download [BUILD-PROVENANCE.json](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/BUILD-PROVENANCE.json) and [its signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.0/BUILD-PROVENANCE.json.sigstore.json). Use the Cosign command below to check the record without executing any downloaded file. The record lists the tag commit, packaging commit, pinned Arch image, build run and SHA-256 digests. The release tag identifies the application and driver. The distribution archive includes the packaging revision and its updated installation instructions.
+For the build details, download [BUILD-PROVENANCE.json](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/BUILD-PROVENANCE.json) and [its signature](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/download/v0.7.5/BUILD-PROVENANCE.json.sigstore.json). Use the Cosign command below to check the record without executing any downloaded file. The record lists the tag commit, packaging commit, pinned Arch image, build run and SHA-256 digests. The release tag identifies the application and driver. The distribution archive includes the packaging revision and its updated installation instructions.
 
 ```bash
 cosign verify-blob --bundle BUILD-PROVENANCE.json.sigstore.json \
@@ -60,7 +60,7 @@ cosign verify-blob --bundle BUILD-PROVENANCE.json.sigstore.json \
 **XMG Hardware Diagnostic Tool 1.0** runs on Linux with Python 3.11 or newer. It does not require the Control Center or the E20 module. With curl, Bash, coreutils and Cosign 3 available, run the following command as a regular user in a writable directory.
 
 ```bash
-bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.0/$f" -o "$d/$f"; done; echo "b2df6deb27c7f988df786898039510c26303de1e5c1953f6d4ddceb60438557c  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg --diagnose
+bash -c 'set -eu; d=$(mktemp -d /tmp/xmg.XXXXXXXX); trap "rm -f $d/setup.sh $d/setup.sh.sigstore.json; rmdir $d" EXIT; r=https://github.com/Darayavaush-84/XMG-Control-Center-Linux; for f in setup.sh setup.sh.sigstore.json; do curl -qfsSL --proto =https --proto-redir =https "$r/releases/download/v0.7.5/$f" -o "$d/$f"; done; echo "409ce0abb76067ac90824aa2849963a2d35ae82d2468645b5c5f5fb806adc89f  $d/setup.sh" | sha256sum -c -; cosign verify-blob --bundle "$d/setup.sh.sigstore.json" --certificate-identity "$r/.github/workflows/installers.yml@refs/heads/main" --certificate-oidc-issuer https://token.actions.githubusercontent.com "$d/setup.sh"; bash "$d/setup.sh" "$@"' xmg --diagnose
 ```
 
 The command verifies the setup script first. Setup uses Cosign to verify the diagnostic manifest signed by the repository’s diagnostics workflow on `main`. It downloads `diagnose.py` from the exact signed commit, checks its SHA-256 and removes the temporary download when the tool exits. If the network is unavailable, an installer with a verified local bundle can use its included copy. A bad signature or checksum stops the online run. The current Arch bundle and single-file installer include Diagnostic Tool 1.0 for offline use. Older downloads keep their original copy. In the source archive, run the included file directly with `python3 -IB diagnose.py` for offline use.
@@ -119,16 +119,16 @@ If the identifiers differ, stop before installing the driver. Choosing the app a
 
 ## Verify the download
 
-The [Arch quick start](README.md#installation) downloads and verifies the bundle automatically. For a manual download, install Cosign 3 and GNU coreutils from a trusted source. On an up-to-date Arch system use `sudo pacman -S --needed cosign coreutils`. From the [0.7.0 release](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/tag/v0.7.0) download **SHA256SUMS**, **SHA256SUMS.sigstore.json** and one project archive into a new, empty folder.
+The [Arch quick start](README.md#installation) downloads and verifies the bundle automatically. For a manual download, install Cosign 3 and GNU coreutils from a trusted source. On an up-to-date Arch system use `sudo pacman -S --needed cosign coreutils`. From the [0.7.5 release](https://github.com/Darayavaush-84/XMG-Control-Center-Linux/releases/tag/v0.7.5) download **SHA256SUMS**, **SHA256SUMS.sigstore.json** and one project archive into a new, empty folder.
 
-* **Arch Linux or CachyOS** uses `xmg-neo-e20-control-center-0.7.0-arch-x86_64.tar.gz`.
-* **Building from source** uses `xmg-neo-e20-control-center-0.7.0-source.tar.gz`. GitHub's automatic source snapshots have different checksums.
+* **Arch Linux or CachyOS** uses `xmg-neo-e20-control-center-0.7.5-arch-x86_64.tar.gz`.
+* **Building from source** uses `xmg-neo-e20-control-center-0.7.5-source.tar.gz`. GitHub's automatic source snapshots have different checksums.
 
 Run both checks from that folder before extracting anything.
 
 ```sh
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
-  --certificate-identity 'https://github.com/Darayavaush-84/XMG-Control-Center-Linux/.github/workflows/release.yml@refs/tags/v0.7.0' \
+  --certificate-identity 'https://github.com/Darayavaush-84/XMG-Control-Center-Linux/.github/workflows/release.yml@refs/tags/v0.7.5' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS &&
   sha256sum --check --strict --ignore-missing SHA256SUMS
 ```
@@ -140,15 +140,15 @@ Extract **only the verified archive**. Choose the matching pair of commands in t
 **Arch bundle**
 
 ```bash
-tar -xzf xmg-neo-e20-control-center-0.7.0-arch-x86_64.tar.gz &&
-  cd xmg-neo-e20-control-center-0.7.0-arch-x86_64
+tar -xzf xmg-neo-e20-control-center-0.7.5-arch-x86_64.tar.gz &&
+  cd xmg-neo-e20-control-center-0.7.5-arch-x86_64
 ```
 
 **Source archive**
 
 ```bash
-tar -xzf xmg-neo-e20-control-center-0.7.0-source.tar.gz &&
-  cd xmg-neo-e20-control-center-0.7.0
+tar -xzf xmg-neo-e20-control-center-0.7.5-source.tar.gz &&
+  cd xmg-neo-e20-control-center-0.7.5
 ```
 
 Keep the original source directory or its verified archive. The source uninstaller checks the file list for that version.
@@ -201,28 +201,30 @@ xmg-profile-osd --version
 cat /sys/module/xmg_e20/version
 ```
 
-For this release the first two report 0.7.0 and the third reports 0.4.0. The DKMS package version follows the app, while the kernel module has its own version. If the third command fails, check `dkms status`, `modinfo xmg_e20` and the kernel log for build or signing errors.
+For this release the first two report 0.7.5 and the third reports 0.4.0. The DKMS package version follows the app, while the kernel module has its own version. If the third command fails, check `dkms status`, `modinfo xmg_e20` and the kernel log for build or signing errors.
 
 ## Upgrading
+
+For a complete Arch or CachyOS installation, rerun the one-line command or use the signed single-file installer. Save pending edits first. Setup checks the fan trial state and stops the running XMG tray and profile indicator through the current user’s KDE services just before replacing packages. Close any manually started instance if prompted. Setup restarts only the services it stopped once DKMS checks pass and a compatible module is loaded. Reboot after verification to load a newer module. If the loaded version is missing or incompatible, the services stay stopped until the next login. Setup leaves the services alone when both packages are current.
 
 For a pacman installation, open **Settings → General → Updates**. When a newer signed release is available, choose **Install update** and confirm the version. Approve the system authentication prompt. The app checks the archive digest and asks pacman to upgrade only outdated, installed XMG packages. It checks the exact module on disk and the DKMS registration for each kernel. If that check fails, use the matching single-file installer to repair the build before rebooting. It removes its temporary files after completion, cancellation or failure. Wait for any fan trial and recovery to finish before starting. Check the result before restarting the computer.
 
 For a manual upgrade, choose **Quit** in the tray first. Closing the window normally leaves the app running.
 
-For a pacman installation, verify the new bundle as above. Check which packages you have with `pacman -Q xmg-neo-e20-control-center` and `pacman -Q xmg-e20-dkms`. The second package is optional. From the extracted bundle, use the example matching your installation. These filenames apply to 0.7.0-1.
+For a pacman installation, verify the new bundle as above. Check which packages you have with `pacman -Q xmg-neo-e20-control-center` and `pacman -Q xmg-e20-dkms`. The second package is optional. From the extracted bundle, use the example matching your installation. These filenames apply to 0.7.5-1.
 
 **App only**. This preserves an app-only setup. To enable battery profile commands on an earlier installation with the driver, upgrade both packages and reboot.
 
 ```sh
 sha256sum --strict -c packages.sha256 &&
-  sudo pacman -U ./xmg-neo-e20-control-center-0.7.0-1-x86_64.pkg.tar.zst
+  sudo pacman -U ./xmg-neo-e20-control-center-0.7.5-1-x86_64.pkg.tar.zst
 ```
 
 **App and existing driver**, in one transaction.
 
 ```sh
 sha256sum --strict -c packages.sha256 &&
-  sudo pacman -U ./xmg-neo-e20-control-center-0.7.0-1-x86_64.pkg.tar.zst ./xmg-e20-dkms-0.7.0-1-x86_64.pkg.tar.zst
+  sudo pacman -U ./xmg-neo-e20-control-center-0.7.5-1-x86_64.pkg.tar.zst ./xmg-e20-dkms-0.7.5-1-x86_64.pkg.tar.zst
 ```
 
 Sign out and back in to restart the KDE indicator. If you updated the driver, check DKMS and reboot. The AUR package named `xmg-control-center` targets a different laptop. Check the origin of any existing installation before migrating.
@@ -231,13 +233,18 @@ For a source installation, remove the previous version with its own installer fi
 
 Before downgrading to 0.6.x, turn off workload switching on battery to remove the optional `battery` field from `gaming.json`.
 
+### Keyboard preset after upgrading
+
+With the E20 driver, launch the updated app once before the next reboot or run `xmg-control-center --sync-keyboard-boot` as the registered user in the active desktop session. This saves the selected keyboard preset for the [next graphical startup](GUIDE.md#keyboard-lighting-before-login). Check the AC and battery options in **Lighting**.
+
 ## Removal
 
 ### Before you uninstall
 
 1. Connect AC power. Turn off workload switching and end any trial with **Restore**. Confirm automatic fan control has resumed before choosing **Balanced**. If recovery is still pending, avoid further controller commands and reboot.
-2. If enabled, turn off **Lighting → Keep keyboard backlight on** and disable **Before login** settings under **Settings → Startup and login**. Do this before removing the helpers. If the GUI is unavailable, the equivalent commands are `sudo /usr/lib/xmg-control-center/e20-advanced keyboard:off` for the keyboard and `sudo /usr/lib/xmg-control-center/e20-boot disable` for system startup. Use only the commands for features you enabled.
-3. Choose **Quit** from the tray. Closing the window can leave the app running.
+2. Clear **RGB keyboard** under **Settings → Startup and login** and save. If the GUI is unavailable, quit the app and run `pkexec /usr/lib/xmg-control-center/e20-keyboard disable` in the registered desktop session. Check that `/etc/xmg-e20-keyboard-boot.conf` is absent.
+3. If enabled, turn off **Lighting → Keep keyboard backlight on** and disable **Before login** settings under **Settings → Startup and login**. Do this before removing the helpers. If the GUI is unavailable, the equivalent commands are `sudo /usr/lib/xmg-control-center/e20-advanced keyboard:off` for the keyboard and `sudo /usr/lib/xmg-control-center/e20-boot disable` for system startup. Use only the commands for features you enabled.
+4. Choose **Quit** from the tray. Closing the window can leave the app running.
 
 ### Arch Linux and CachyOS
 
@@ -279,7 +286,7 @@ Uninstallation keeps your profiles, lighting choices, update preferences and Lin
 
 From the source archive, `./install.sh --build` builds locally and runs tests without installing. To create release packages on Linux x86_64, use `bash packaging/package.sh` as a regular user with Docker access, Bash, GNU tar, coreutils and Python. The script starts a disposable Arch container pinned by digest. It does not mount host directories. After pacman and Cargo fetch the dependencies, it disconnects the network and runs the build and tests as an unprivileged user. The container is removed at exit. Installation does not require Docker.
 
-Outputs go to `dist/0.7.0-1/`. For a separate local test run use `XMG_DIST_DIR=/path/to/output bash packaging/package.sh`. Local outputs have checksums. Only the release workflows issue the project signatures.
+Outputs go to `dist/0.7.5-1/`. For a separate local test run use `XMG_DIST_DIR=/path/to/output bash packaging/package.sh`. Local outputs have checksums. Only the release workflows issue the project signatures.
 
 ### Dependency checks
 

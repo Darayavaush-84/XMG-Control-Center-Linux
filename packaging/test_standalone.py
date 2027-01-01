@@ -13,7 +13,7 @@ class StandaloneTests(unittest.TestCase):
         self.base = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.work = self.base / "local folder"
         self.work.mkdir()
-        self.bundle = self.base / "xmg-neo-e20-control-center-0.7.0-arch-x86_64"
+        self.bundle = self.base / "xmg-neo-e20-control-center-0.7.5-arch-x86_64"
         self.bundle.mkdir()
         entry = self.bundle / "setup.sh"
         entry.write_text('printf "%s\\n" "$1" > started\ndirname "$0" > directory\nexit 0\n')
@@ -21,8 +21,8 @@ class StandaloneTests(unittest.TestCase):
         archive = self.base / (self.bundle.name + ".tar.gz")
         subprocess.run(["tar", "-czf", archive.name, self.bundle.name], check=True, cwd=self.base)
         (self.base / "SHA256SUMS").write_text(hashlib.sha256(archive.read_bytes()).hexdigest() + "  " + archive.name + "\n")
-        subprocess.run(["bash", PACKAGING / "standalone.sh", "0.7.0"], check=True, cwd=self.base)
-        self.file = self.base / "xmg-0.7.0.run"
+        subprocess.run(["bash", PACKAGING / "standalone.sh", "0.7.5"], check=True, cwd=self.base)
+        self.file = self.base / "xmg-0.7.5.run"
 
     def run_file(self, *args):
         return subprocess.run(["bash", self.file, *args], cwd=self.work, stdin=subprocess.DEVNULL,

@@ -16,7 +16,7 @@ options xmg_e20 controls=0
 
 ## Permissions
 
-The root-owned file `/etc/xmg-e20.user` contains one line in the form `UID:username`. The registered user's active local session can ask polkit to switch profiles or toggle the front light bar. It can also report the ITE keyboard lighting state through `e20-lightbar`. Other processes in the same session can make these requests.
+The root-owned file `/etc/xmg-e20.user` contains one line in the form `UID:username`. The registered user's active local session can ask polkit to switch profiles or toggle the front light bar. It can also report the ITE keyboard lighting state through `e20-lightbar` and save or remove the system-wide keyboard preset through `e20-keyboard`. Only the boot service applies this preset before login. See [keyboard lighting at startup](../GUIDE.md#keyboard-lighting-before-login). Other processes in the same session can make these requests.
 
 The helpers live in `/usr/lib/xmg-control-center`. Advanced operations go through `e20-advanced` and require administrator approval. There is no passwordless polkit rule for this helper. The driver never writes power limits or voltages. Modules from 0.3.0 onward cannot force fan boost.
 
@@ -51,7 +51,7 @@ xmg-control-center --diagnose
 
 A successful build does not guarantee that Secure Boot will allow the module to load. The version on disk can differ from the one in `/sys/module/xmg_e20/version`. Updating the helpers leaves the running module's checks in place until the next load.
 
-Control Center 0.7.0 and its helpers support modules 0.2.0, 0.2.1, 0.3.0, 0.3.1 and 0.4.0. Fan curve release diagnostics first appeared in 0.2.1 and WMI statistics in 0.3.1.
+Control Center 0.7.5 and its helpers support modules 0.2.0, 0.2.1, 0.3.0, 0.3.1 and 0.4.0. Fan curve release diagnostics first appeared in 0.2.1 and WMI statistics in 0.3.1.
 
 ### WMI statistics
 
